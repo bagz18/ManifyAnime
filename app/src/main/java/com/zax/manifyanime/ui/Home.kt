@@ -67,7 +67,11 @@ fun HomeScreen() {
                 }
                 if (going.size > 2) item("going") {
                     Section("Lanjut nonton", link = "Riwayat") { nav.tab("library") }
-                    Bento(Trays.links) { going.drop(1).take(2).forEach { w -> StripTile(w.title, w.poster, unit = "Episode ${number(w.number)}", progress = w.fraction) { gate.play(w) } } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                        val pairs = going.drop(1).chunked(2).filter { it.size == 2 }.take(across)
+                        pairs.forEach { pair -> Bento(Trays.links, Modifier.weight(1f)) { pair.forEach { w -> StripTile(w.title, w.poster, unit = "Episode ${number(w.number)}", progress = w.fraction) { gate.play(w) } } } }
+                        repeat(across - pairs.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
                 trays("Baru rilis", home.latest, across, 3, "Semua", { nav.tab("search") }) { a, big ->
                     if (big) PosterTile(a, "new", note = "Episode ${number(a.latest)}", big = true)

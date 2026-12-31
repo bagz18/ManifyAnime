@@ -74,8 +74,10 @@ class JourneyTest {
             s.toggleSaved(Anime(1, "Judul tanpa poster", "https://example.com/tidak-ada.jpg")); s.toggleSaved(Anime(1971, frieren, poster + "sousou-no-frieren-zQFI1c5G.webp"))
         }
         activity = ActivityScenario.launch(Intent(context, MainActivity::class.java))
-        see(if (library) "Lanjut episode 12" else "One Piece")
+        settle(); see(if (library) "Lanjut episode 12" else "One Piece")
     }
+    /** Closes the emulator's own complaint about its launcher, if a slow start brought one up. */
+    private fun settle() { pause(1500); if (phone.hasObject(By.textContains("isn't responding"))) { phone.findObject(By.text("Close app"))?.click(); pause(800) } }
 
     // Finding and touching things
     private fun seek(by: BySelector, wait: Long): UiObject2? = phone.wait(Until.findObject(by), wait)
@@ -125,8 +127,8 @@ class JourneyTest {
     // The player
     private fun controls() { if (!phone.hasObject(By.desc("Posisi video"))) { val r = label("Video").visibleBounds; phone.click(r.left + r.width() / 2, r.top + r.height() / 5); pause(500) } }
     private fun playing() { val end = SystemClock.uptimeMillis() + 40_000; while (SystemClock.uptimeMillis() < end) { controls(); if (phone.hasObject(By.desc("Jeda"))) return; pause(400) }; lost("the video never started") }
-    /** Everything on screen right now, read straight from the accessibility tree. */
-    private fun nodes(): List<AccessibilityNodeInfo> { val all = mutableListOf<AccessibilityNodeInfo>(); fun walk(n: AccessibilityNodeInfo?) { if (n == null) return; all += n; for (i in 0 until n.childCount) walk(n.getChild(i)) }; walk(tools.uiAutomation.rootInActiveWindow); return all }
+    /** Everything on screen right now. Each node is refreshed, because the system hands out remembered copies. */
+    private fun nodes(): List<AccessibilityNodeInfo> { val all = mutableListOf<AccessibilityNodeInfo>(); fun walk(n: AccessibilityNodeInfo?) { if (n == null) return; all += n; for (i in 0 until n.childCount) walk(n.getChild(i)) }; walk(tools.uiAutomation.rootInActiveWindow); return all.filter { it.refresh() } }
     /** Seconds shown at the left end of the timeline. */
     private fun time(): Int {
         val clock = Regex("(\\d+):(\\d\\d)")
@@ -166,7 +168,7 @@ class JourneyTest {
         tab("Jelajah"); see("judul"); shot("06-search", 2200)
         type("piece"); shot("07-search-typed", 2500); assertTrue("results replace the genre wall", phone.wait(Until.gone(By.text("Award Winning")), 5000)); see("One Piece")
         tap("One Piece"); see("Lanjut episode 1.183"); shot("08-detail-long", 2200)
-        swipe(.6); shot("09-detail-episodes"); label("Episode 1183").longClick(); see("sampai sini"); shot("10-episode-sheet"); back(); label("Episode 1183")
+        swipe(.6); shot("09-detail-episodes"); swipe(.3); label("Episode 1183").longClick(); see("sampai sini"); shot("10-episode-sheet"); back(); label("Episode 1183")
 
         tab("Koleksi"); see("Disimpan 4"); shot("11-library", 2200); tap("Riwayat 3"); shot("12-history", 1200)
         tab("Profil"); see("2.760 EXP"); shot("13-profile", 1500)

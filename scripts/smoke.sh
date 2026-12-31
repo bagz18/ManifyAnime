@@ -19,11 +19,14 @@ tap() {
   [ -n "$at" ] || { echo "not on screen: $1"; bad=1; return; }
   set -- $at; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
 }
+# Closes the emulator's own complaint about its launcher, if a slow start brought one up
+settle() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; if adb shell grep -q "responding" /sdcard/ui.xml; then tap 'Close app'; sleep 2; fi; }
+sleep 20; settle
 adb shell am start -W -n $pkg/.MainActivity | grep -E 'Status|TotalTime'
 # Second cold start, photographed while the splash screen shows
 adb shell am force-stop $pkg; sleep 2; adb shell "am start -n $pkg/.MainActivity >/dev/null; sleep 0.9; screencap -p /sdcard/splash.png"; adb pull /sdcard/splash.png out/release-0splash.png >/dev/null 2>&1
 # The page must fill itself from the real server, even if the network is slow to come up
-for i in 1 2 3 4 5 6 7 8 9 10; do sleep 5; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell grep -c 'Baru rilis' /sdcard/ui.xml | grep -q '^0' || break; done
+for i in 1 2 3 4 5 6 7 8 9 10; do sleep 5; settle; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell grep -c 'Baru rilis' /sdcard/ui.xml | grep -q '^0' || break; done
 adb shell grep -q 'Baru rilis' /sdcard/ui.xml || { echo 'the home screen never loaded'; bad=1; }
 look 1home 5
 tap Jadwal; look 2schedule 5
