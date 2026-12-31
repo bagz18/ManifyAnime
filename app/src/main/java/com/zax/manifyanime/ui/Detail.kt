@@ -162,8 +162,9 @@ private fun PlayTile(w: Watch, seconds: Int, detail: Detail?, go: () -> Unit) {
 @Composable
 private fun About(d: Detail, genre: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    var long by remember { mutableStateOf(false) }
     val text = d.anime.synopsis.replace(Regex("\\s+"), " ").replace(Regex("\\.(?=\\p{Lu})"), ". ")
+    // Guessed from the length first, so the page does not shift once the text has been measured.
+    var long by remember(text) { mutableStateOf(text.length > 170) }
     Column(Modifier.animateContentSize()) {
         if (text.isNotEmpty()) {
             Text(text, Modifier.padding(top = 20.dp), maxLines = if (open) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis, onTextLayout = { if (!open) long = it.hasVisualOverflow })
