@@ -4,7 +4,7 @@ plugins {
 }
 android {
     namespace = "com.zax.manifyanime"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = "com.zax.manifyanime"
         minSdk = 26
@@ -27,7 +27,7 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     androidResources { localeFilters += listOf("in", "en") }
-    lint { textReport = true; checkReleaseBuilds = false; disable += listOf("GradleDependency", "NewerVersionAvailable") }
+    lint { checkReleaseBuilds = false; disable += listOf("GradleDependency", "NewerVersionAvailable") }
 }
 dependencies {
     val compose = platform("androidx.compose:compose-bom:2026.12.00")

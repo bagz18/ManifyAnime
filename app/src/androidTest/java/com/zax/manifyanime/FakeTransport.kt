@@ -45,7 +45,8 @@ class FakeTransport(private val context: Context) : Transport {
             path == "home" || path == "schedule" || path == "genres" -> asset(path)
             path == "catalog" -> {
                 val q = Regex("[?&]q=([^&]*)").find(route)?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it, "UTF-8") }.orEmpty()
-                val rows = asset("catalog").rows().filter { it.getString("title").contains(q, true) }
+                val home = asset("home").getJSONObject("data")
+                val rows = (asset("catalog").rows() + home.rows("spotlight") + home.rows("completed_anime")).distinctBy { it.getInt("id") }.filter { it.getString("title").contains(q, true) }
                 ok("data" to JSONArray(rows), "pagination" to json("current_page" to 1, "total_pages" to 1, "total_items" to rows.size))
             }
             path.endsWith("/comments") && body == null -> ok("data" to list(

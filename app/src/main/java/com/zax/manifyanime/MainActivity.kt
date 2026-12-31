@@ -37,8 +37,8 @@ class MainActivity : ComponentActivity() {
         }
     private fun shape() = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val core = Manify.core
         setContent {
@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
             }
             ManifyTheme(theme) { App(this) }
         }
-        if (state == null) core.callback(intent.data)
+        if (savedInstanceState == null) core.callback(intent.data)
         importWebVersion()
     }
     override fun onNewIntent(intent: Intent) {
@@ -65,9 +65,9 @@ class MainActivity : ComponentActivity() {
         super.onUserLeaveHint()
         if (Build.VERSION.SDK_INT < 31) float()
     }
-    override fun onPictureInPictureModeChanged(on: Boolean, config: Configuration) {
-        super.onPictureInPictureModeChanged(on, config)
-        floating.value = on
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        floating.value = isInPictureInPictureMode
     }
 
     /** Version 0.1 was a web page. Reads its saved list once, with the network blocked, then never again. */

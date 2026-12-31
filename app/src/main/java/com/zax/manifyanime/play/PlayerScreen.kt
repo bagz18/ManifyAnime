@@ -373,7 +373,7 @@ private fun Ending(p: Playback, next: Watch?, go: (Watch) -> Unit) {
     var stay by remember(p.item.episode) { mutableStateOf(false) }
     val counting = next != null && auto && signed && !stay
     val left = remember(p.item.episode) { androidx.compose.animation.core.Animatable(1f) }
-    LaunchedEffect(counting) { if (counting) { left.animateTo(0f, tween(6000, easing = androidx.compose.animation.core.LinearEasing)); go(next!!) } else left.snapTo(1f) }
+    LaunchedEffect(counting) { if (counting) { left.animateTo(0f, tween(6000, easing = androidx.compose.animation.core.LinearEasing)); next?.let(go) } else left.snapTo(1f) }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         Text(if (next != null) "Episode ${number(p.item.number)} selesai" else "Kamu sudah sampai episode terakhir", style = Type.item)
         Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {

@@ -74,7 +74,11 @@ class JourneyTest {
     private fun see(text: String) = until { shows(text) }
     private fun tap(text: String, part: Boolean = false, at: Int = 0) { until { rule.onAllNodesWithText(text, substring = part).fetchSemanticsNodes().size > at }; rule.onAllNodesWithText(text, substring = part)[at].performClick(); rule.waitForIdle() }
     private fun press(label: String) { until { rule.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }; rule.onAllNodesWithContentDescription(label)[0].performClick(); rule.waitForIdle() }
-    private fun back() { activity.onActivity { it.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle(); SystemClock.sleep(450) }
+    private fun back() { shell("input keyevent 4"); SystemClock.sleep(700); rule.waitForIdle() }
+    private fun tab(name: String) {
+        val it = (hasText(name) or hasContentDescription(name)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
+        until { rule.onAllNodes(it).fetchSemanticsNodes().isNotEmpty() }; rule.onAllNodes(it).onFirst().performClick(); rule.waitForIdle(); SystemClock.sleep(400)
+    }
     /** Moves the page by a share of the screen height. */
     private fun scroll(share: Double, times: Int = 1) {
         val m = context.resources.displayMetrics; val x = m.widthPixels / 2; val from = (m.heightPixels * .72).toInt()
@@ -90,8 +94,8 @@ class JourneyTest {
         val box = rule.onNodeWithText(text, substring = true).fetchSemanticsNode().boundsInWindow
         fun look(): IntArray {
             val p = tools.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
-            val w = p.width / 4; val h = 60; val y = (box.top.toInt() - 10).coerceIn(0, p.height - h)
-            return IntArray(w * h).also { p.getPixels(it, 0, w, p.width - w - 60, y, w, h) }
+            val w = p.width * 3 / 10; val h = 44; val y = (box.bottom.toInt() + 6).coerceIn(0, p.height - h)
+            return IntArray(w * h).also { p.getPixels(it, 0, w, p.width * 3 / 10, y, w, h) }
         }
         val first = look()
         return (1..5).any { SystemClock.sleep(260); val next = look(); first.indices.count { first[it] != next[it] } > first.size / 12 }
@@ -106,26 +110,26 @@ class JourneyTest {
         see("Lanjut episode 12"); shot("01-home", 4000)
         scroll(.55); shot("02-home-new", 2500); scroll(.6, 2); shot("03-home-popular", 2500); scroll(.6, 2); shot("04-home-people", 2500)
 
-        // An anime page and back again: the home screen must be where it was left
-        press("Beranda"); rule.waitForIdle()
-        tap("Jadwal"); see("Hari ini"); shot("05-schedule", 2500)
-        press("Jelajah"); see("Judul anime"); shot("06-search", 2500)
+        tab("Jadwal"); see("Hari ini"); shot("05-schedule", 2500)
+        // Coming back to a tab finds it where it was left
+        tab("Beranda"); see("Tamat, siap maraton")
+        tab("Jelajah"); see("Judul anime"); shot("06-search", 2500)
         rule.onNodeWithContentDescription("Judul anime").performTextInput("piece"); until { shows("One Piece") && !shows("Kimetsu") }; shot("07-search-typed", 1800)
         activity.onActivity { a -> a.currentFocus?.clearFocus() }; shell("input keyevent 111"); SystemClock.sleep(500)
-        rule.onAllNodesWithText("One Piece").onLast().performClick(); see("Mulai dari awal".takeIf { shows(it) } ?: "Episode"); shot("08-detail-long", 2500)
+        rule.onAllNodesWithText("One Piece").onLast().performClick(); see("Lanjut episode 1.183"); shot("08-detail-long", 2500)
         scroll(.55); shot("09-detail-episodes", 1500)
         until { rule.onAllNodesWithContentDescription("Episode 1180").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithContentDescription("Episode 1183").performTouchInput { longClick() }; see("sampai sini"); shot("10-episode-sheet"); back()
-        press("Koleksi"); see("Disimpan 4"); shot("11-library", 2500); tap("Riwayat 3"); shot("12-history", 1500)
-        press("Profil"); see("2.760 EXP"); shot("13-profile", 1800)
-        press("Obrolan".takeIf { false } ?: "Beranda")
-        press("Profil"); tap("Obrolan"); see("camilan"); shot("14-chat"); back()
+        rule.onNodeWithContentDescription("Episode 1183").performTouchInput { longClick() }; see("sampai sini"); shot("10-episode-sheet"); back(); see("Lanjut episode 1.183")
+        tab("Koleksi"); see("Disimpan 4"); shot("11-library", 2500); tap("Riwayat 3"); shot("12-history", 1500)
+        tab("Profil"); see("2.760 EXP"); shot("13-profile", 1800)
+        tap("Obrolan"); see("camilan"); shot("14-chat", 2500); back()
         tap("Peringkat", at = 0); see("Arga"); shot("15-ranks"); back()
         tap("Nonton bareng"); see("KP-7XK2QD".take(3)); shot("16-party", 1800); back()
         rule.onAllNodesWithText("Raka")[0].performClick(); see("raka@example.com"); shot("17-edit"); back()
 
         // Resume an episode. The first source is dead, so this also proves the fallback.
-        press("Beranda"); tap("Lanjut episode 12"); playing(); shot("18-player", 1500)
+        tab("Beranda"); shell("input swipe 500 600 500 2000 200"); shell("input swipe 500 600 500 2000 200"); shell("input swipe 500 600 500 2000 200"); SystemClock.sleep(900)
+        tap("Lanjut episode 12"); playing(); shot("18-player", 1500)
         val from = time(); assertTrue("resumed near the saved minute, was $from", from in 125_000f..180_000f)
         SystemClock.sleep(3000); controls(); assertTrue("time moves", time() > from)
         press("Maju 10 detik"); controls(); assertTrue("skip works", time() > from + 9_000)
@@ -155,7 +159,7 @@ class JourneyTest {
         assumeTrue(part == "guest" || part.isEmpty())
         start(signed = false, theme = "dark", library = false)
         shot("30-dark-home", 4000)
-        tap(frieren); see("Mulai episode 1"); shot("31-dark-detail", 2500)
+        tap("One Piece"); see("Mulai episode 1"); shot("31-dark-detail", 2500)
         tap("Mulai episode 1"); see("4 kunci tamu"); shot("32-guest-key")
         assertTrue("asking spends nothing", fake.posted.none { it.first == "streams" })
         tap("Batal"); see("Mulai episode 1"); assertTrue(fake.posted.none { it.first == "streams" })
@@ -163,11 +167,12 @@ class JourneyTest {
         assertEquals(1, fake.posted.count { it.first == "streams" })
         back(); see("Lanjut episode 1"); back(); see("Baru rilis")
         scroll(.6); shot("34-dark-home-new", 2500); scroll(.6, 4); shot("35-dark-home-people", 2500)
-        press("Jadwal"); see("Hari ini"); shot("36-dark-schedule", 2500)
-        press("Profil"); see("Masuk dengan Google"); shot("37-dark-visitor"); scroll(.5); shot("38-dark-settings")
-        press("Koleksi"); see("Rak masih kosong"); shot("39-dark-empty")
+        tab("Jadwal"); see("Hari ini"); shot("36-dark-schedule", 2500)
+        tab("Profil"); see("Masuk dengan Google"); shot("37-dark-visitor"); scroll(.5); shot("38-dark-settings")
+        tab("Koleksi"); see("Riwayat 1"); tap("Disimpan 0"); see("Rak masih kosong"); shot("39-dark-empty")
         // The whole catalogue is offered at random, and genres lead somewhere
-        press("Beranda"); tap("Acak"); see("Episode"); shot("40-dark-random", 2500)
+        tab("Beranda"); repeat(4) { shell("input swipe 500 600 500 2000 200") }; SystemClock.sleep(900)
+        tap("Acak"); until { rule.onAllNodesWithContentDescription("Kembali").fetchSemanticsNodes().isNotEmpty() }; see("skor"); shot("40-dark-random", 2500)
     }
 
     /** Small phone, large text, tablet: nothing may be cut off or crash. */
@@ -175,9 +180,9 @@ class JourneyTest {
         assumeTrue(part == "sizes" || part.isEmpty())
         fun stops(tag: String) {
             rule.waitForIdle(); SystemClock.sleep(800); shot("$tag-1home", 3000); scroll(.6, 2); shot("$tag-2home", 1800)
-            press("Jadwal"); shot("$tag-3schedule", 1500); press("Koleksi"); press("Beranda"); SystemClock.sleep(400); shell("input swipe 300 400 300 1500 200"); shell("input swipe 300 400 300 1500 200")
-            tap("Lanjut episode 12".takeIf { shows(it) } ?: frieren); playing(); shot("$tag-5player", 1500); back()
-            press("Koleksi"); tap(frieren); see("Lanjut episode 12"); shot("$tag-4detail", 2000); press("Profil"); shot("$tag-6profile"); press("Beranda")
+            tab("Jadwal"); shot("$tag-3schedule", 1500); tab("Beranda"); repeat(4) { shell("input swipe 300 350 300 1150 200") }; SystemClock.sleep(900)
+            tap("Lanjut episode 12"); playing(); shot("$tag-5player", 1500); back()
+            tab("Koleksi"); tap(frieren); see("Lanjut episode 12"); shot("$tag-4detail", 2000); tab("Profil"); shot("$tag-6profile"); tab("Beranda")
         }
         try {
             shell("wm size 720x1280"); shell("wm density 320"); SystemClock.sleep(1500)
