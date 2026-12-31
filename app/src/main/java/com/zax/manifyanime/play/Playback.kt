@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -21,6 +22,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaSession
 import com.zax.manifyanime.data.Core
 import com.zax.manifyanime.data.Detail
 import com.zax.manifyanime.data.Stream
@@ -62,6 +64,8 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
     val player: ExoPlayer = ExoPlayer.Builder(context)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true).build()
+    /** Lets headphones and the floating window play and pause. */
+    private val session = MediaSession.Builder(context, player).setId("manify-${SystemClock.elapsedRealtimeNanos()}").build()
 
     var item by mutableStateOf(core.resume(first)); private set
     var streams by mutableStateOf<List<Stream>>(emptyList()); private set
@@ -125,7 +129,8 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
         val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(12_000).setReadTimeoutMs(20_000)
         s.headers.entries.firstOrNull { it.key.equals("user-agent", true) }?.let { http.setUserAgent(it.value) }
         http.setDefaultRequestProperties(s.headers.filterKeys { !it.equals("user-agent", true) })
-        val media = MediaItem.Builder().setUri(Uri.parse(s.url)).setMimeType(if (hls) MimeTypes.APPLICATION_M3U8 else mimeOf(s.url, s.format)).build()
+        val media = MediaItem.Builder().setUri(Uri.parse(s.url)).setMimeType(if (hls) MimeTypes.APPLICATION_M3U8 else mimeOf(s.url, s.format))
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).setArtist("Episode ${item.number}").setArtworkUri(item.poster.takeIf { it.isNotEmpty() }?.let(Uri::parse)).build()).build()
         player.setMediaSource(DefaultMediaSourceFactory(http).createMediaSource(media), at.coerceAtLeast(0))
         player.setPlaybackSpeed(speed)
         player.playWhenReady = wants && !asleep
@@ -157,14 +162,19 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
     /** Double speed while a finger is held down. */
     fun rush(on: Boolean) { if (!inParty) player.setPlaybackSpeed(if (on) 2f else speed) }
 
-    override fun onIsPlayingChanged(now: Boolean) { playing = now }
-    override fun onPlaybackStateChanged(state: Int) {
-        waiting = state == Player.STATE_BUFFERING
-        if (state == Player.STATE_READY) {
+    override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+    /** Keeps up with pauses that came from headphones or the floating window. */
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (asleep || phase != Phase.Ready || playWhenReady == wants) return
+        if (following) player.playWhenReady = wants else { wants = playWhenReady; tell(if (wants) "play" else "pause") }
+    }
+    override fun onPlaybackStateChanged(playbackState: Int) {
+        waiting = playbackState == Player.STATE_BUFFERING
+        if (playbackState == Player.STATE_READY) {
             val fresh = phase == Phase.Loading
             phase = Phase.Ready; started = true
             if (fresh && item.host) tell(if (wants) "play" else "pause")
-        } else if (state == Player.STATE_ENDED && started) {
+        } else if (playbackState == Player.STATE_ENDED && started) {
             position = duration; save(true)
             if (following) scope.launch { follow() } else phase = Phase.Ended
         }
@@ -243,6 +253,6 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
         released = true
         if (following) part()
         job?.cancel()
-        player.removeListener(this); player.release()
+        player.removeListener(this); session.release(); player.release()
     }
 }

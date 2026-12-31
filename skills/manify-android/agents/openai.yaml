@@ -1,4 +1,4 @@
 interface:
   display_name: "Manify Android"
-  short_description: "Build and audit the Manify Anime Android app"
+  short_description: "Build and check the Manify Anime Android app"
   default_prompt: "Use $manify-android to implement and verify a Manify Anime app change."

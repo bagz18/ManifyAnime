@@ -9,17 +9,15 @@ concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  build:
+  # Three independent halves of the build, side by side
+  test-builds:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21, cache: gradle }
-      - run: ./gradlew --stacktrace assembleDebug assembleDebugAndroidTest assembleRelease testDebugUnitTest lintDebug --continue
-      # The release build is unsigned. Its key never leaves the owner's phone.
-      - uses: actions/upload-artifact@v7
-        with: { name: release-unsigned, path: app/build/outputs/apk/release/*.apk, if-no-files-found: error }
+      - run: ./gradlew assembleDebug assembleDebugAndroidTest
       - uses: actions/upload-artifact@v7
         with:
           name: test-builds
@@ -27,29 +25,49 @@ jobs:
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: ./gradlew assembleRelease
+      # Unsigned on purpose: the release key never leaves the owner's phone.
+      - uses: actions/upload-artifact@v7
+        with: { name: release-unsigned, path: app/build/outputs/apk/release/*.apk, if-no-files-found: error }
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: ./gradlew testDebugUnitTest lintDebug --continue
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: reports
           path: |
-            app/build/reports/lint-results-debug.txt
-            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.*
             app/build/reports/tests
+  # The app on real Android builds, one emulator per part
   screens:
-    needs: build
+    needs: [test-builds, release]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { part: member, api: 36, target: google_apis, device: pixel_6 }
-          - { part: guest, api: 34, target: google_apis, device: pixel_6 }
-          - { part: sizes, api: 30, target: google_apis, device: pixel_4 }
+          - { part: member, api: 36, device: pixel_6, script: screens.sh }
+          - { part: guest, api: 34, device: pixel_6, script: screens.sh }
+          - { part: sizes, api: 30, device: pixel_4, script: screens.sh }
+          - { part: release, api: 35, device: pixel_6, script: smoke.sh }
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
-        with: { name: test-builds, path: builds }
+      - uses: actions/download-artifact@v8
+        with: { path: builds }
       - run: find builds -name '*.apk' -exec cp {} . \;
       - name: Allow hardware acceleration
         run: |
@@ -58,13 +76,13 @@ jobs:
       - uses: ReactiveCircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: ${{ matrix.target }}
+          target: google_apis
           arch: x86_64
           profile: ${{ matrix.device }}
           ram-size: 4096M
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: ./scripts/screens.sh ${{ matrix.part }}
+          script: ./scripts/${{ matrix.script }} ${{ matrix.part }}
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "screens-${{ matrix.part }}", path: out }

@@ -142,7 +142,8 @@ fun App(activity: MainActivity) {
     }
     CompositionLocalProvider(LocalNav provides nav, LocalGate provides gate) {
         Box(Modifier.fillMaxSize().background(c.tray)) {
-            Column(Modifier.fillMaxSize()) {
+            // Sideways, the camera cut-out and navigation buttons sit beside the content.
+            Column(if (route.name == "watch") Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 SharedTransitionLayout(Modifier.weight(1f).fillMaxWidth()) {
                     CompositionLocalProvider(LocalShared provides this) {
                         AnimatedContent(

@@ -132,7 +132,7 @@ fun ScheduleScreen() {
     var chosen by rememberSaveable { mutableIntStateOf(0) }
     val start = today()
     val week = remember(data, start) {
-        (0L..6L).map { n -> start.plusDays(n).let { d -> d to data?.rows(d.format(dayName))?.map { Anime.of(it) }.orEmpty().sortedBy { it.releaseTime.ifEmpty { "99" } } } }
+        (0L..6L).map { n -> start.plusDays(n).let { d -> d to data?.rows(d.format(dayName))?.map { Anime.of(it) }.orEmpty().distinctBy { it.id }.sortedBy { it.releaseTime.ifEmpty { "99" } } } }
     }
     val most = week.maxOf { it.second.size }.coerceAtLeast(1)
     Refreshable(page.busy && data != null, { core.refresh("schedule", 0, true) }) {

@@ -72,7 +72,7 @@ fun ChatScreen() {
     val signed by core.session.signed.collectAsState()
     val me = if (signed) load("auth/me", 300_000).body?.optJSONObject("data")?.optInt("id") ?: -1 else -1
     val page = load(CHAT, 4_000)
-    val list = remember(page.body) { page.body?.rows("messages").orEmpty().asReversed() }
+    val list = remember(page.body) { page.body?.rows("messages").orEmpty().distinctBy { it.optInt("id") }.asReversed() }
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(owner) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { delay(5_000); core.refresh(CHAT, 0) } } }
     val state = rememberLazyListState()
@@ -132,7 +132,7 @@ class Talk(val path: String, val episode: Int) {
         try {
             val at = if (fresh) 1 else page + 1
             val rows = Manify.core.net.call("$path?episode=$episode&page=$at").rows()
-            list = if (fresh) rows else (list.orEmpty() + rows).distinctBy { it.optInt("id") }
+            list = ((if (fresh) emptyList() else list.orEmpty()) + rows).distinctBy { it.optInt("id") }
             page = at; more = rows.size >= 30
         } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.told() } finally { busy = false }
     }
@@ -225,7 +225,7 @@ fun RanksScreen() {
                     Bento(Trays.ranks.take(list.size)) { list.take(3).forEachIndexed { i, r -> if (i == 0) First(r) else Runner(r, i + 1) } }
                 }
             }
-            itemsIndexed(list.drop(3), { i, r -> "$type-${r.optInt("user_id", i)}" }) { i, r ->
+            itemsIndexed(list.drop(3), { i, _ -> "$type-$i" }) { i, r ->
                 Tile(Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         Text("${i + 4}", Modifier.widthIn(min = 26.dp), style = Type.head)
@@ -263,7 +263,7 @@ private fun Runner(r: JSONObject, rank: Int) = Tile {
 fun PartyScreen() {
     val core = Manify.core; val nav = LocalNav.current; val context = LocalContext.current
     val signed by core.session.signed.collectAsState()
-    val page = load("watch-parties", 10_000); val rooms = page.body?.rows().orEmpty()
+    val page = load("watch-parties", 10_000); val rooms = page.body?.rows().orEmpty().distinctBy { it.str("party_code") }
     var code by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     fun join(raw: String) {

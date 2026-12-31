@@ -131,7 +131,11 @@ class Store(context: Context) {
             val target = file(route); val part = File(folder, target.name + ".part")
             part.writeText(body); part.renameTo(target)
             val files = folder.listFiles().orEmpty()
-            if (files.size > 90) files.sortedBy { it.lastModified() }.take(files.size - 70).forEach { it.delete() }
+            if (files.size > 90) {
+                // Saved anime must stay readable offline, however long ago they were opened.
+                val safe = saved.value.map { file("anime/${it.id}").name }.toSet() + listOf("home", "schedule", "genres").map { file(it).name }
+                files.filter { it.name !in safe }.sortedBy { it.lastModified() }.take(files.size - 70).forEach { it.delete() }
+            }
         }
     }
     fun cached(route: String): JSONObject? = runCatching { JSONObject(file(route).readText()) }.getOrNull()

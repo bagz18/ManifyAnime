@@ -29,6 +29,7 @@ class Core(app: Context, transport: Transport? = null) {
     val seeds = HashMap<Int, Anime>()
     private val pages = LinkedHashMap<String, MutableStateFlow<Load>>(32, .75f, true)
     private var generation = 0
+    private var leaving = false
     private val sending = Mutex()
 
     init {
@@ -37,7 +38,8 @@ class Core(app: Context, transport: Transport? = null) {
             var was = session.signed.value
             session.signed.collect { now ->
                 if (now == was) return@collect
-                was = now; generation++; me.value = null
+                if (!now && !leaving) say("Sesi berakhir. Masuk lagi untuk melanjutkan.")
+                was = now; leaving = false; generation++; me.value = null
                 pages.values.forEach { it.value = Load() }
                 store.open(session.account)
                 syncHistory()
@@ -93,6 +95,7 @@ class Core(app: Context, transport: Transport? = null) {
         }
     }
     fun logout() {
+        leaving = true
         scope.launch { runCatching { net.call("auth/logout", JSONObject()) }; session.forget() }
     }
 

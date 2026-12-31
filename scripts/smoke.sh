@@ -1,0 +1,30 @@
+#!/bin/sh
+# Opens the shrunk release build against the real server, looks around as a guest and checks that it stays alive.
+# It only reads public pages: no login, no messages, no guest key is spent.
+set -u
+pkg=com.zax.manifyanime; mkdir -p out; bad=0
+tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+keytool -genkeypair -keystore t.jks -storepass android -keypass android -alias t -keyalg RSA -keysize 2048 -validity 2 -dname CN=test >/dev/null 2>&1
+"$tools/apksigner" sign --ks t.jks --ks-pass pass:android --out release.apk app-release-unsigned.apk
+adb install -r release.apk || exit 1
+adb logcat -c
+
+look() { sleep "${2:-3}"; adb exec-out screencap -p > "out/release-$1.png"; }
+# Finds a word or label on screen and taps its middle
+tap() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1
+  at=$(tr '>' '\n' < ui.xml | grep -E "(text|content-desc)=\"$1\"" | head -1 | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')
+  [ -n "$at" ] || { echo "not on screen: $1"; bad=1; return; }
+  set -- $at; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+}
+adb shell am start -W -n $pkg/.MainActivity | grep -E 'Status|TotalTime'
+look 1home 14
+tap Jadwal; look 2schedule 5
+tap Jelajah; look 3search 5
+tap Profil; look 4profile 4
+tap Koleksi; look 5library 2
+tap Beranda; sleep 2; tap Acak; look 6random 6
+adb shell pidof $pkg >/dev/null || { echo 'the app is no longer running'; bad=1; }
+adb logcat -d -v brief '*:E' | grep -E 'AndroidRuntime|manify' | head -80 > out/release-errors.txt
+grep -q 'FATAL EXCEPTION' out/release-errors.txt && { cat out/release-errors.txt; bad=1; }
+exit $bad

@@ -1,17 +1,25 @@
 ---
 name: manify-android
-description: Develop the native Kotlin Manify Anime app in Termux, its Android media player, profile, community, API integration, layout, signing and APK release checks.
+description: Develop the Kotlin Compose app Manify Anime - bento interface, Media3 player, account sync, watch party, tests on GitHub Actions, and signing releases on the owner's phone.
 ---
 # Manify Anime
 
-Work in ~/ManifyAnime. Preserve com.zax.manifyanime, signing/manify.p12, the signing password, user progress, saved episodes and existing builds. Never include signing material in archives. Increase versionCode for updates. Publish to production channels only when requested.
+The git checkout is `~/ManifyAnime/public-export`. Preserve the package `com.zax.manifyanime`, the key in `~/ManifyAnime/signing`, saved episodes, history and older builds in `~/ManifyAnime/versions`. Never put signing material in the repository, an archive or a GitHub secret. Raise `versionCode` for every update. Publish only when asked.
 
 ## Architecture
-MainActivity.kt owns native screens and window insets. Apply the maximum occupied bottom inset for navigation and IME outside the content and bottom bar. Keep the Android 8–10 fallback compatible with system window fitting. Browse.kt provides the compact three-or-more poster grid and asymmetric spotlight. Use Manify's warm neutral or dark background, Plus Jakarta Sans, red-orange active states, 48 dp actions and consistent gutters. Preserve the order of home, detail with episode list, then stream with episode comments. Artwork.kt migrates offline data from v0.1 only. Never load untrusted code there.
 
-Library.kt owns history and saved anime. Community.kt owns profile, chat, rankings and comments. Keep verified Google email read-only. Count paid Plus transactions once per order. Never count giveaways received, pending orders or free admin awards as purchases. Player.kt handles native playback, quality selection and watch party sync. Bridge.java handles HTTPS, auth callbacks, Keystore sessions and entitled media access. Do not embed server secrets, bypass guest quotas or send messages during tests.
+- `data/Models.kt` parses server responses. Server times are UTC. Flags may arrive as true, 1 or "1", so read them with `flag()`.
+- `data/Store.kt` keeps the library in preferences. Its names and formats are shared with 0.2.0; changing them loses people's data. `StoreTest` guards this.
+- `data/Net.kt` holds the Keystore-sealed session, the HTTP client and the encrypted stream exchange. Guests spend a key per new episode: never bypass or hide that.
+- `data/Core.kt` lives as long as the process: shared responses, history merge, and the queue that resends progress.
+- `ui/Bento.kt` lays out compartments. Every arrangement belongs in `Trays`, where a test proves it has no hole or overlap.
+- `ui/Theme.kt` holds the palette sampled from the logo and the ribbon motif, which is reserved for the app's own tiles. Anime tiles take their colours from the poster through `Swatch`, always with enough contrast for white text.
+- `play/Playback.kt` is one viewing session; `play/PlayerScreen.kt` draws it.
 
-## Data and verification
-Read existing /keiplay/v1 schemas. Catalog search uses q. Normalize anime_id and id. Keep server WIB release estimates without reapplying subtitle delay. Respect the data boundary between guest history and account history.
+## Working on it
 
-Use bootstrap.sh, build.sh, verify.sh and tests/run.sh. Record checks and unverified scenarios in AUDIT.md. Check Android package, signature certificate continuity, permissions, layout unit tests and archive exclusions. Android device tests of navbar insets, OAuth return, video, account edits, group sync and navigation are distinct from JVM or server tests. Keep unverified status explicit. Release to Download using a new versioned filename.
+Write the interface in Indonesian, in short plain sentences. Text must survive a 360dp screen and 1.3x type. Avoid template looks: no gradient scrims over posters, no pill rows where words will do.
+
+Push to `bento` and let the Android workflow build. It runs the JVM tests, lint, and three emulators with a fake server, and uploads screenshots. Look at the screenshots before calling a screen done. `scripts/release.sh` then signs the build on the phone and checks the certificate and version code against the last release.
+
+Emulator checks do not cover real accounts, real video providers or two people in one room. Say so when reporting.

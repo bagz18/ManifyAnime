@@ -1,24 +1,39 @@
 # Manify Anime
 
-Aplikasi Android native dengan Kotlin dan Java. Versi 0.2.0 menggunakan paket `com.zax.manifyanime`, mendukung Android 8.0 ke atas, dan menargetkan API 35.
+Aplikasi Android untuk menonton anime dengan subtitle Indonesia. Antarmukanya bento grid: tiap petak berukuran sesuai pentingnya, dan warna petak anime diambil dari posternya sendiri.
 
-Kode aplikasi ada di `app/src/`. Layanan akun, katalog, dan streaming memakai backend terpisah. Lihat `AUDIT.md` untuk catatan pengujian dan batasannya.
+Versi 0.3.0 ditulis ulang dari nol dengan Kotlin, Jetpack Compose, dan Media3. Paketnya `com.zax.manifyanime`, untuk Android 8.0 ke atas. Akun, katalog, dan video dilayani backend terpisah.
 
-## Build dengan Termux
+## Yang bisa dilakukan
 
-Ekstrak proyek ke direktori baru di bawah `$HOME` Termux. Buka direktori yang berisi `build.sh`. Siapkan koneksi internet untuk mengunduh dependensi.
+- **Menonton:** pindah sumber sendiri kalau satu gagal, lanjut dari menit terakhir, episode berikutnya otomatis, layar penuh, layar mengambang, dan kecepatan 0,5x sampai 2x.
+- **Isyarat di pemutar:** ketuk dua kali untuk maju atau mundur 10 detik, tahan untuk 2x, geser untuk mencari menit, kecerahan, dan volume.
+- **Menemukan:** pencarian, genre, jadwal seminggu, peringkat, dan anime acak dari seluruh katalog.
+- **Mengingat:** koleksi, riwayat, dan tanda sudah ditonton. Progres yang gagal terkirim disimpan dan dikirim ulang.
+- **Bersama:** nonton bareng dengan kode ruang, komentar per episode, obrolan, dan banner bergerak untuk anggota Manify Plus.
+
+## Struktur
+
+| Folder | Isi |
+|---|---|
+| `app/src/main/java/.../data` | Model, penyimpanan lokal, sesi login, jaringan, dan sinkronisasi |
+| `app/src/main/java/.../ui` | Sistem desain, susunan petak (`Bento.kt`), dan semua halaman |
+| `app/src/main/java/.../play` | Pemutar video dan nonton bareng |
+| `app/src/test` | Tes logika di JVM |
+| `app/src/androidTest` | Tes di Android sungguhan dengan server tiruan, sekaligus mengambil screenshot |
+
+## Build
+
+GitHub Actions membangun setiap push ke `main` dan `bento`, menjalankan tes, lalu membuka aplikasi di Android 11, 14, dan 16. Hasil dan screenshot ada di tab Actions.
+
+Untuk membangun sendiri, gunakan JDK 21:
 
 ```sh
-pkg update
-pkg install curl unzip nodejs
-bash bootstrap.sh
-bash build.sh
-bash verify.sh
-bash tests/run.sh
+./gradlew assembleDebug testDebugUnitTest
 ```
 
-Hasil build tersimpan di `output/Manify-Anime.apk`. Skrip verifikasi memeriksa paket, aset, izin, dan tanda tangan APK. Pengujian interaksi tetap memerlukan perangkat Android.
+APK rilis dari Actions sengaja **tidak ditandatangani**. Kunci rilis hanya ada di perangkat pemilik, dan `scripts/release.sh` menandatanganinya di sana.
 
-Build pertama membuat kunci lokal di `signing/`. Simpan cadangannya secara privat. Pembaruan instalasi lama membutuhkan kunci penandatanganan yang sama. Arsip ini tidak memuat kunci rilis.
+## Lisensi pihak ketiga
 
-Lisensi font Plus Jakarta Sans tersedia di `app/assets/OFL.txt`.
+Huruf Sofia Sans dan Sofia Sans Extra Condensed berlisensi SIL OFL 1.1, lihat `app/src/main/assets/OFL.txt`.
