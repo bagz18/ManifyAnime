@@ -129,7 +129,7 @@ private fun Facts(anime: Anime, detail: Detail?, hero: String, modifier: Modifie
         Tile { Figure(if (anime.episodes > 0) number(anime.episodes) else "–", if (anime.type == "Movie") "film" else "episode") }
         Tile {
             Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 13.dp), Arrangement.SpaceBetween) {
-                Text(if (anime.status.isEmpty()) anime.type.ifEmpty { "Anime" } else if (anime.airing) "Sedang tayang" else "Sudah tamat", style = Type.item, maxLines = 1)
+                OneLine(if (anime.status.isEmpty()) anime.type.ifEmpty { "Anime" } else if (anime.airing) "Sedang tayang" else "Sudah tamat", style = Type.item)
                 Text(listOf(detail?.season.orEmpty(), detail?.studio.orEmpty()).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { anime.type }, style = Type.small, color = c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

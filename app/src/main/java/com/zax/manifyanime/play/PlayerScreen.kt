@@ -160,7 +160,11 @@ fun PlayerScreen(arg: String, activity: MainActivity) {
             Stage(p, activity, full, floating, next, previous, go, { fill(!full) }, { if (full) fill(false) else nav.back() }, { menu = it })
             if (full) SidePanel(menu, { menu = "" }) { Options(menu, p) { menu = "" } }
         }
-        if (!alone) Below(p, detail, next, go) { menu = it }
+        if (!alone) Box(Modifier.weight(1f)) {
+            Below(p, detail, next, go) { menu = it }
+            // Button navigation needs solid ground; the thin gesture bar does not.
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.tappableElement).background(c.tray))
+        }
     }
     if (!full && !floating && menu.isNotEmpty()) Sheet({ menu = "" }) { Options(menu, p) { menu = "" } }
 }
@@ -454,7 +458,7 @@ private fun Below(p: Playback, detail: Detail?, next: Watch?, go: (Watch) -> Uni
                     Row(Modifier.fillMaxSize().padding(start = 14.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
                             Text(if (next != null) "Berikutnya" else if (p.inParty) "Nonton bareng" else "Paling baru", style = Type.small, maxLines = 1)
-                            Text(if (next != null) "Episode ${number(next.number)}" else if (p.inParty) (if (item.host) "Kamu host" else "Ikuti host") else "Sudah di ujung", style = Type.item.copy(fontSize = 24.sp), maxLines = 1, softWrap = false)
+                            OneLine(if (next != null) "Episode ${number(next.number)}" else if (p.inParty) (if (item.host) "Kamu host" else "Ikuti host") else "Sudah di ujung", style = Type.item.copy(fontSize = 24.sp))
                         }
                         Glyph(if (next != null) Icons.Next else if (p.inParty) Icons.People else Icons.Check, 26.dp)
                     }

@@ -200,7 +200,7 @@ private fun Bar(nav: Nav) {
             ) {
                 Icon(icon, if (on) null else label, Modifier.size(23.dp), ink)
                 AnimatedVisibility(on, enter = fadeIn(tween(160, 80)), exit = fadeOut(tween(40))) {
-                    Text(label, Modifier.padding(start = 8.dp), style = Type.strong, color = ink, maxLines = 1, softWrap = false)
+                    OneLine(label, Modifier.padding(start = 8.dp, end = 8.dp), Type.strong, ink)
                 }
             }
         }

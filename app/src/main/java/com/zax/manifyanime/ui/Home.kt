@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -141,19 +140,19 @@ private fun Lead(going: Watch?, spotlight: List<Anime>, modifier: Modifier, rows
                 Tile(Modifier.fillMaxSize(), hue.slab, Color.White, if (w != null) "Lanjutkan $title" else "Buka $title", { if (w != null) gate.play(w) else open(a!!) }) {
                     Row {
                         Column(Modifier.weight(1f).fillMaxHeight().padding(16.dp)) {
-                            Text(
+                            OneLine(
                                 if (w != null) (if (w.seconds > 0) "Lanjut episode ${number(w.number)}" else "Berikutnya, episode ${number(w.number)}")
                                 else listOf(a!!.type, a.score?.let { "Skor $it" }.orEmpty()).filter { it.isNotEmpty() }.joinToString("   "),
-                                style = Type.small, color = hue.tint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = hue.tint,
                             )
-                            Text(title, Modifier.weight(1f).padding(top = 10.dp, bottom = 10.dp).snug(30.sp), style = Type.title, autoSize = TextAutoSize.StepBased(22.sp, 44.sp, 1.sp), overflow = TextOverflow.Ellipsis)
+                            BigName(title, Modifier.weight(1f).padding(top = 10.dp, bottom = 10.dp).snug(30.sp), Type.title, 44, 20)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Disc(if (w != null) Icons.Play else Icons.Forward)
                                 Spacer(Modifier.width(11.dp))
-                                Text(if (w != null) (if (w.seconds > 0) clock(w.seconds) else "Mulai") else "${number(a!!.episodes)} eps", style = Type.strong, maxLines = 1)
+                                OneLine(if (w != null) (if (w.seconds > 0) clock(w.seconds) else "Mulai") else "${number(a!!.episodes)} eps", style = Type.strong)
                             }
                         }
-                        Poster(poster, title, Modifier.fillMaxHeight().aspectRatio(.667f, true).hero(if (a != null) "lead-${a.id}" else ""))
+                        Poster(poster, title, Modifier.cover(.667f).hero(if (a != null) "lead-${a.id}" else ""))
                     }
                     if (w != null && w.seconds > 0) Progress(w.fraction, hue.tint, Modifier.align(Alignment.BottomStart), 6.dp)
                 }
@@ -191,8 +190,8 @@ private fun TodayTray(modifier: Modifier) {
         BrandTile(Ribbon.Cobalt, label = "Buka nonton bareng", onClick = { nav.open("party") }) {
             Row(Modifier.fillMaxSize().padding(start = 14.dp, end = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Nonton bareng", style = Type.item, maxLines = 1)
-                    Text(if (rooms > 0) "$rooms ruang aktif" else "Gabung dengan kode", Modifier.padding(top = 5.dp), style = Type.small, color = Color.White.copy(.86f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    OneLine("Nonton bareng", style = Type.item)
+                    OneLine(if (rooms > 0) "$rooms ruang aktif" else "Gabung dengan kode", Modifier.padding(top = 5.dp), color = Color.White.copy(.86f))
                 }
                 Glyph(Icons.People, 28.dp)
             }
@@ -226,13 +225,13 @@ private fun DiceTile() {
 @Composable
 fun BoxScope.Corner(icon: ImageVector, text: String) {
     Glyph(icon, 26.dp, Modifier.align(Alignment.TopStart).offset(12.dp, 12.dp))
-    Text(text, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 4.dp, bottom = 12.dp), style = Type.small, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    OneLine(text, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 6.dp, bottom = 12.dp))
 }
 /** Number in one corner, unit in the other. */
 @Composable
 fun BoxScope.Figure(value: String, unit: String) {
-    Text(value, Modifier.align(Alignment.TopStart).padding(start = 12.dp, end = 4.dp, top = 13.dp), style = Type.head.copy(fontSize = if (value.length > 4) 25.sp else 30.sp), maxLines = 1, softWrap = false)
-    Text(unit, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 4.dp, bottom = 12.dp), style = Type.small, color = LocalContentColor.current.copy(alpha = .74f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    OneLine(value, Modifier.align(Alignment.TopStart).padding(start = 12.dp, end = 6.dp, top = 13.dp), Type.head.copy(fontSize = if (value.length > 4) 25.sp else 30.sp))
+    OneLine(unit, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 6.dp, bottom = 12.dp), color = LocalContentColor.current.copy(alpha = .74f))
 }
 
 @Composable
@@ -245,11 +244,11 @@ private fun Podium(list: List<Anime>) {
                     val hue = hue(a.poster, a.title)
                     Tile(color = hue.slab, ink = Color.White, label = "Buka ${a.title}", onClick = { open(a) }) {
                         Row {
-                            Poster(a.poster, a.title, Modifier.fillMaxHeight().aspectRatio(.75f, true).hero("top-${a.id}"))
+                            Poster(a.poster, a.title, Modifier.cover(.75f).hero("top-${a.id}"))
                             Column(Modifier.weight(1f).fillMaxHeight().padding(14.dp)) {
                                 Text("1", Modifier.snug(64.sp), style = Type.figure, color = hue.tint)
-                                Text(a.title, Modifier.weight(1f).padding(top = 10.dp, bottom = 8.dp), style = Type.head, autoSize = TextAutoSize.StepBased(19.sp, 32.sp, 1.sp), overflow = TextOverflow.Ellipsis)
-                                Text(episodes(a), style = Type.small, color = hue.tint, maxLines = 1)
+                                BigName(a.title, Modifier.weight(1f).padding(top = 10.dp, bottom = 8.dp), Type.head, 32)
+                                OneLine(episodes(a), color = hue.tint)
                             }
                         }
                     }

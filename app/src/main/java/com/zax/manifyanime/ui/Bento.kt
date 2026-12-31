@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -28,10 +29,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.toBitmap
@@ -84,10 +87,11 @@ object Trays {
     )
 }
 
+// Read from the configuration because it also follows a window that is resized while the app is open.
 val windowWidth: Dp
-    @Composable get() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    @Composable get() = LocalConfiguration.current.screenWidthDp.dp
 val windowHeight: Dp
-    @Composable get() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    @Composable get() = LocalConfiguration.current.screenHeightDp.dp
 
 /** Status bar, or the camera cut-out where that reaches lower. */
 val topEdge: WindowInsets
@@ -98,6 +102,27 @@ fun Modifier.snug(size: TextUnit) = layout { item, limits ->
     val top = (size.toPx() * .20f).roundToInt(); val bottom = (size.toPx() * .15f).roundToInt()
     val placed = item.measure(limits.copy(minHeight = 0, maxHeight = if (limits.hasBoundedHeight) limits.maxHeight + top + bottom else limits.maxHeight))
     layout(placed.width, limits.constrainHeight(placed.height - top - bottom)) { placed.place(0, -top) }
+}
+
+/** A cover beside text: as wide as its height asks for, but never more than half the tile, so large text keeps its room. */
+fun Modifier.cover(ratio: Float) = layout { item, limits ->
+    val width = minOf((limits.maxHeight * ratio).roundToInt(), limits.maxWidth / 2)
+    val placed = item.measure(Constraints.fixed(width, limits.maxHeight))
+    layout(placed.width, placed.height) { placed.place(0, 0) }
+}
+
+/** One line that shrinks before it is ever cut off. */
+@Composable
+fun OneLine(text: String, modifier: Modifier = Modifier, style: TextStyle = Type.small, color: Color = Color.Unspecified, least: Float = .72f) =
+    Text(text, modifier, color, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(style.fontSize * least, style.fontSize, .5.sp))
+
+/** A name as large as its space allows, with the longest word deciding, so words are never split. */
+@Composable
+fun BigName(text: String, modifier: Modifier, style: TextStyle, most: Int, least: Int = 17) = BoxWithConstraints(modifier) {
+    val longest = remember(text) { text.split(' ', '-', '/').maxOf { it.length }.coerceAtLeast(1) }
+    val fits = maxWidth.value / (longest * .40f) / LocalDensity.current.fontScale
+    val top = fits.toInt().coerceIn(least + 1, most)
+    Text(text, Modifier.fillMaxSize(), style = style, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(least.sp, top.sp, 1.sp))
 }
 
 /** Lets a sideways row run to the screen edge although its page is padded. */
