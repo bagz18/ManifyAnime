@@ -18,6 +18,8 @@ tap() {
   set -- $at; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
 }
 adb shell am start -W -n $pkg/.MainActivity | grep -E 'Status|TotalTime'
+# Second cold start, photographed while the splash screen shows
+adb shell am force-stop $pkg; sleep 2; adb shell "am start -n $pkg/.MainActivity >/dev/null; sleep 0.35; screencap -p /sdcard/splash.png"; adb pull /sdcard/splash.png out/release-0splash.png >/dev/null 2>&1
 look 1home 14
 tap Jadwal; look 2schedule 5
 tap Jelajah; look 3search 5
@@ -25,6 +27,8 @@ tap Profil; look 4profile 4
 tap Koleksi; look 5library 2
 tap Beranda; sleep 2; tap Acak; look 6random 6
 adb shell pidof $pkg >/dev/null || { echo 'the app is no longer running'; bad=1; }
+# The icon among other apps
+adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell input swipe 540 2000 540 500 250; look 7icon 3
 adb logcat -d -v brief '*:E' | grep -E 'AndroidRuntime|manify' | head -80 > out/release-errors.txt
 grep -q 'FATAL EXCEPTION' out/release-errors.txt && { cat out/release-errors.txt; bad=1; }
 exit $bad
