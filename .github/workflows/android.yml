@@ -63,6 +63,7 @@ jobs:
           - { part: member, api: 36, device: pixel_6, script: screens.sh }
           - { part: guest, api: 34, device: pixel_6, script: screens.sh }
           - { part: sizes, api: 30, device: pixel_4, script: screens.sh }
+          - { part: party, api: 33, device: pixel_6, script: screens.sh }
           - { part: release, api: 35, device: pixel_6, script: smoke.sh }
     steps:
       - uses: actions/checkout@v7

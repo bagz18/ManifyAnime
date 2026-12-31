@@ -92,6 +92,8 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
     private var lastSave = 0L; private var lastSend = 0L
     private var asleep = false; private var resumeLater = false
     private var released = false
+    /** A guest who paused for a moment. The host's clock runs on, and is caught up with on return. */
+    private var stepped = false
 
     val inParty get() = item.party.isNotEmpty()
     /** A guest in someone else's room: the host drives. */
@@ -108,7 +110,7 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
         save(true)
         job?.cancel()
         player.stop(); player.clearMediaItems()
-        item = next; streams = emptyList(); active = 0; tried = 0; started = false; waiting = true
+        item = next; streams = emptyList(); active = 0; tried = 0; started = false; waiting = true; stepped = false
         savedAt = -1; sentAt = -1; buffered = 0
         position = next.seconds * 1000L; duration = next.length * 1000L
         phase = Phase.Loading
@@ -147,7 +149,12 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
     fun retry() = open(item.copy(seconds = (position / 1000).toInt(), length = (duration / 1000).toInt()))
     fun choose(index: Int) { core.store.quality = streams[index].quality; tried = 0; load(index, position) }
 
-    fun toggle() { if (following) return; if (phase == Phase.Ended) { seek(0); play() } else if (player.playWhenReady) pause() else play() }
+    fun toggle() {
+        if (following) {
+            stepped = player.playWhenReady
+            if (stepped) player.pause() else { player.playWhenReady = wants; scope.launch { follow() } }
+        } else if (phase == Phase.Ended) { seek(0); play() } else if (player.playWhenReady) pause() else play()
+    }
     fun play() { wants = true; player.play(); tell("play") }
     fun pause() { wants = false; player.pause(); save(true); tell("pause") }
     fun seek(to: Long) {
@@ -166,7 +173,8 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
     /** Keeps up with pauses that came from headphones or the floating window. */
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         if (asleep || phase != Phase.Ready || playWhenReady == wants) return
-        if (following) player.playWhenReady = wants else { wants = playWhenReady; tell(if (wants) "play" else "pause") }
+        // A call or unplugged headphones must never be overruled, not even by the host.
+        if (following) stepped = !playWhenReady else { wants = playWhenReady; tell(if (wants) "play" else "pause") }
     }
     override fun onPlaybackStateChanged(playbackState: Int) {
         waiting = playbackState == Player.STATE_BUFFERING
@@ -235,15 +243,17 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
         val p = reply.optJSONObject("party") ?: return
         if (code != item.party) return
         if (p.str("playback_state") == "ended") { over = "Ruang sudah ditutup."; return }
+        if (item.host) return // the host is the clock
+        wants = p.str("playback_state") == "playing"
         val moved = p.optInt("episode_id")
         if (moved > 0 && moved != item.episode) {
-            open(item.copy(episode = moved, number = p.optInt("episode_number"), seconds = p.optInt("position_ms") / 1000, length = 0, playing = p.str("playback_state") == "playing"))
+            open(item.copy(episode = moved, number = p.optInt("episode_number"), seconds = p.optInt("position_ms") / 1000, length = 0))
             return
         }
         if (following && phase == Phase.Ready) {
+            if (stepped) return
             val target = p.optLong("position_ms")
             if (abs(player.currentPosition - target) > 2400) player.seekTo(target)
-            wants = p.str("playback_state") == "playing"
             if (player.playWhenReady != wants) player.playWhenReady = wants
         }
     }

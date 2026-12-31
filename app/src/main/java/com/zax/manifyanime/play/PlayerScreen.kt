@@ -311,7 +311,7 @@ private fun Controls(
                     val size = if (full) 76.dp else 64.dp
                     if (phase == Phase.Loading || p.waiting) Box(Modifier.size(size), Alignment.Center) { CircularProgressIndicator(Modifier.size(size * .72f), Color.White, 4.dp) }
                     else Box(
-                        Modifier.size(size).graphicsLayer { shape = CircleShape; clip = true }.press(enabled = !p.following) { p.toggle() }.background(Color.White, CircleShape)
+                        Modifier.size(size).graphicsLayer { shape = CircleShape; clip = true }.press { p.toggle() }.background(Color.White, CircleShape)
                             .semantics { contentDescription = if (p.playing) "Jeda" else "Putar" }, Alignment.Center,
                     ) { Glyph(if (p.playing) Icons.Pause else Icons.Play, size * .44f, tint = c.deep) }
                     IconAction(Icons.Skip, "Maju 10 detik", glyph = 28.dp, enabled = !p.following) { step(10) }
@@ -377,7 +377,7 @@ private fun Ending(p: Playback, next: Watch?, go: (Watch) -> Unit) {
     val left = remember(p.item.episode) { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(counting) { if (counting) { left.animateTo(0f, tween(6000, easing = androidx.compose.animation.core.LinearEasing)); next?.let(go) } else left.snapTo(1f) }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-        Text(if (next != null) "Episode ${number(p.item.number)} selesai" else "Kamu sudah sampai episode terakhir", style = Type.item)
+        Text(if (next != null || p.inParty) "Episode ${number(p.item.number)} selesai" else "Kamu sudah sampai episode terakhir", style = Type.item)
         Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             if (next != null) Box(Modifier.press { go(next) }.background(Color.White)) {
                 if (counting) Box(Modifier.matchParentSize()) { Box(Modifier.fillMaxHeight().fillMaxWidth(1f - left.value).background(c.sky)) }

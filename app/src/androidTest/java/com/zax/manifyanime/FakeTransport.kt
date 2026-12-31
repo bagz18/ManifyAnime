@@ -1,6 +1,7 @@
 package com.zax.manifyanime
 
 import android.content.Context
+import android.os.SystemClock
 import com.zax.manifyanime.data.*
 import kotlinx.coroutines.delay
 import org.json.JSONArray
@@ -11,6 +12,13 @@ import java.util.Collections
 class FakeTransport(private val context: Context) : Transport {
     val posted: MutableList<Pair<String, JSONObject>> = Collections.synchronizedList(mutableListOf())
     var keys = 4
+
+    // The host of a watch party, whose clock runs while they are playing
+    private var hostFrom = 300_000L; private var hostSince = 0L; private var hostState = "playing"
+    fun host(state: String, at: Long = hostAt()) { hostFrom = at; hostSince = SystemClock.elapsedRealtime(); hostState = state }
+    fun hostAt() = hostFrom + if (hostState == "playing" && hostSince > 0) SystemClock.elapsedRealtime() - hostSince else 0
+    private fun party() = json("anime_id" to 824, "anime_title" to "One Piece", "poster_url" to "https://api-anime.zax.biz.id/keiplay/v1/storage/posters/one-piece-OreGjicNb0Fh.webp",
+        "episode_id" to 8_240_005, "episode_number" to 5, "is_host" to false, "playback_state" to hostState, "position_ms" to hostAt())
     private val files = HashMap<String, JSONObject>()
     private fun asset(name: String) = JSONObject(files.getOrPut(name) { JSONObject(context.assets.open("$name.json").bufferedReader().readText()) }.toString())
     private fun ok(vararg f: Pair<String, Any?>) = json("success" to true, *f)
@@ -64,7 +72,7 @@ class FakeTransport(private val context: Context) : Transport {
             path == "leaderboard" -> ok("data" to JSONArray().apply { people.forEachIndexed { i, n -> put(json("rank" to i + 1, "user_id" to i + 1, "username" to n, "level" to 31 - i * 4, "score_label" to if ("donor" in route) "${9 - i}x Plus" else "Level ${31 - i * 4}")) } })
             path == "watch-parties" && body == null -> ok("data" to list(json("party_code" to "KP-7XK2QD", "host_name" to "Dimas", "anime_id" to 824, "anime_title" to "One Piece", "poster_url" to "https://api-anime.zax.biz.id/keiplay/v1/storage/posters/one-piece-OreGjicNb0Fh.webp", "episode_id" to 8_240_005, "episode_number" to 5)))
             path == "watch-parties" -> ok("party_code" to "KP-AB34CD")
-            path.startsWith("watch-parties/") && body == null -> ok("party" to json("episode_id" to 0, "playback_state" to "playing", "position_ms" to 0))
+            path.startsWith("watch-parties/") && (body == null || path.endsWith("/join")) -> ok("party" to party())
             path == "guest/keys" -> ok("data" to json("remaining_keys" to keys))
             path == "auth/me" -> ok("data" to json("id" to 5, "name" to "Raka", "username" to "raka", "email" to "raka@example.com", "level" to 14, "exp" to 2760, "total_anime_watched" to 37, "total_minutes_watched" to 12840, "birthday" to "2001-05-17", "is_premium" to true, "comment_bg" to MOVING, "role" to "user"))
             path == "user/history" && body == null -> ok("data" to JSONArray())

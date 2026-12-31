@@ -205,6 +205,23 @@ class JourneyTest {
         tab("Beranda"); repeat(9) { swipe(-.5) }; tap("Acak"); see("skor"); shot("40-dark-random", 2000)
     }
 
+    /** A guest in someone's room: the host leads, but never against the guest's own pause. */
+    @Test fun party() {
+        assumeTrue(part == "party" || part.isEmpty())
+        start(signed = true, theme = "dark"); fake.host("playing", 300_000)
+        tap("Nonton bareng"); see("Ruang aktif"); label("KP-7XK2QD").text = "kp-7xk2qd"; pause(400); back(); tap("Gabung")
+        playing(); see("Ikuti host"); shot("80-party")
+        fun near(what: String) { val end = SystemClock.uptimeMillis() + 12_000; var gap = 99L; while (SystemClock.uptimeMillis() < end) { gap = fake.hostAt() / 1000 - time(); if (gap in -4..4) return; pause(500) }; throw AssertionError("$what: ${gap}s away from the host") }
+        fun shows(control: String, what: String) { val end = SystemClock.uptimeMillis() + 14_000; while (SystemClock.uptimeMillis() < end) { controls(); if (phone.hasObject(By.desc(control))) return; pause(400) }; throw AssertionError(what) }
+        near("after joining")
+        fake.host("paused"); shows("Putar", "the host paused, the guest did not")
+        fake.host("playing", 480_000); shows("Jeda", "the host resumed, the guest did not"); near("after the host jumped")
+        controls(); press("Jeda"); pause(9000); controls(); assertTrue("a guest's own pause holds", phone.hasObject(By.desc("Putar")))
+        press("Putar"); shows("Jeda", "the guest came back"); near("after coming back"); shot("81-party-back")
+        assertTrue("guests never steer the room", fake.posted.none { it.first.endsWith("/sync") })
+        fake.host("ended"); see("Ruang sudah ditutup"); see("Ruang aktif")
+    }
+
     /** Small phone, large text, tablet: nothing may be cut off or crash. */
     @Test fun sizes() {
         assumeTrue(part == "sizes" || part.isEmpty())
