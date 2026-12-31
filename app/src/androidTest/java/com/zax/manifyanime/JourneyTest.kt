@@ -201,7 +201,10 @@ class JourneyTest {
         val before = time(); val r = label("Video").visibleBounds
         fun double(share: Double) { val x = r.left + (r.width() * share).toInt(); val y = r.top + r.height() / 3; phone.click(x, y); pause(90); phone.click(x, y) }
         double(.88); pause(120); shot("33b-double-tap", 0); pause(900); val after = time(); assertTrue("double tap moves forward: $before then $after", after >= before + 9)
-        back(); see("Lanjut episode 1"); back(); see("Nonton bareng")
+        back(); see("Lanjut episode 1")
+        // An episode opened before never asks again, even when no trace of it is left on the phone
+        tools.runOnMainSync { Manify.core.store.keep(emptyList()) }; see("Mulai episode 1"); tap("Mulai episode 1"); playing(); back()
+        fake.keys = 0; swipe(.5); press("Episode 3"); see("terisi lagi dalam 1 jam 30 menit"); shot("33c-no-keys"); tap("Batal"); back(); see("Nonton bareng")
         swipe(.6); shot("34-dark-home-new", 2000); scrollTo("Obrolan dan peringkat"); swipe(.35); shot("35-dark-home-people", 2000)
         tab("Jadwal"); see("Hari ini"); shot("36-dark-schedule", 2000)
         tab("Profil"); see("Masuk dengan Google"); shot("37-dark-visitor"); swipe(.6); shot("38-dark-settings")

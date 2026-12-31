@@ -41,6 +41,11 @@ class LogicTest {
         assertEquals("baru saja", ago(now - 1000, now)); assertEquals("2 jam lalu", ago(now - 125 * 60_000, now)); assertEquals("", ago(0, now))
     }
 
+    @Test fun waitingTimes() {
+        assertEquals("45 detik", span(45)); assertEquals("1 menit", span(60)); assertEquals("2 menit", span(61))
+        assertEquals("1 jam", span(3600)); assertEquals("5 jam 30 menit", span(19_800))
+    }
+
     @Test fun clocks() {
         assertEquals("0:00", clock(-4)); assertEquals("6:25", clock(385)); assertEquals("1:01:01", clock(3661))
     }

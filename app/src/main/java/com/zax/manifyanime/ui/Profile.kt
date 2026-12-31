@@ -88,7 +88,8 @@ private fun Setting(title: String, note: String, on: Boolean, modifier: Modifier
 @Composable
 private fun Visitor() {
     val core = Manify.core; val context = LocalContext.current
-    val keys = load("guest/keys", 20_000).body?.optJSONObject("data")?.optInt("remaining_keys", -1) ?: -1
+    val quota = load("guest/keys", 20_000).body?.optJSONObject("data")
+    val keys = quota?.optInt("remaining_keys", -1) ?: -1; val wait = quota?.optInt("cooldown_seconds") ?: 0
     BrandTile(Ribbon.Azure, Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp)) {
             Text("Bawa tontonanmu ke mana saja", style = Type.title)
@@ -99,7 +100,7 @@ private fun Visitor() {
     if (keys >= 0) Tile(Modifier.fillMaxWidth().padding(top = Gap)) {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Glyph(Icons.Key, 26.dp, tint = c.link)
-            Column { Text(if (keys > 0) "$keys kunci tamu tersisa" else "Kunci tamu habis", style = Type.strong); Note("Satu kunci membuka satu episode baru") }
+            Column { Text(if (keys > 0) "$keys kunci tamu tersisa" else "Kunci tamu habis", style = Type.strong); Note(if (keys == 0 && wait > 0) "Terisi lagi dalam ${span(wait)}" else "Satu kunci membuka satu episode baru") }
         }
     }
 }

@@ -12,6 +12,7 @@ import java.util.Collections
 class FakeTransport(private val context: Context) : Transport {
     val posted: MutableList<Pair<String, JSONObject>> = Collections.synchronizedList(mutableListOf())
     var keys = 4
+    val opened: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
     @Volatile var offline = false
 
     // The host of a watch party, whose clock runs while they are playing
@@ -75,7 +76,7 @@ class FakeTransport(private val context: Context) : Transport {
             path == "watch-parties" && body == null -> ok("data" to list(json("party_code" to "KP-7XK2QD", "host_name" to "Dimas", "anime_id" to 824, "anime_title" to "One Piece", "poster_url" to "https://api-anime.zax.biz.id/keiplay/v1/storage/posters/one-piece-OreGjicNb0Fh.webp", "episode_id" to 8_240_005, "episode_number" to 5)))
             path == "watch-parties" -> ok("party_code" to "KP-AB34CD")
             path.startsWith("watch-parties/") && (body == null || path.endsWith("/join")) -> ok("party" to party())
-            path == "guest/keys" -> ok("data" to json("remaining_keys" to keys))
+            path == "guest/keys" -> ok("data" to json("remaining_keys" to keys, "cooldown_seconds" to if (keys == 0) 5400 else 0, "unlocked_episodes" to JSONArray(opened.toList())))
             path == "auth/me" -> ok("data" to json("id" to 5, "name" to "Raka", "username" to "raka", "email" to "raka@example.com", "level" to 14, "exp" to 2760, "total_anime_watched" to 37, "total_minutes_watched" to 12840, "birthday" to "2001-05-17", "is_premium" to true, "comment_bg" to MOVING, "role" to "user"))
             path == "user/history" && body == null -> ok("data" to JSONArray())
             body != null -> ok()
@@ -87,6 +88,7 @@ class FakeTransport(private val context: Context) : Transport {
 
     override suspend fun streams(anime: Int, episode: Int): List<Stream> {
         delay(60)
+        opened += "$anime:$episode"
         posted += "streams" to json("anime_id" to anime, "episode_id" to episode)
         val video = "https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4"
         // The first address is dead on purpose: playback must move on by itself.

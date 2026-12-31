@@ -43,6 +43,8 @@ import com.zax.manifyanime.Manify
 import com.zax.manifyanime.data.Anime
 import com.zax.manifyanime.data.Core
 import com.zax.manifyanime.data.Watch
+import com.zax.manifyanime.data.span
+import com.zax.manifyanime.data.words
 import com.zax.manifyanime.play.PlayerScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -225,10 +227,18 @@ private fun Notices(modifier: Modifier) {
 @Composable
 private fun GuestAsk(item: Watch, gate: Gate) {
     val context = LocalContext.current
-    val left = load("guest/keys", 0).body?.optJSONObject("data")?.optInt("remaining_keys", -1) ?: -1
+    val page = load("guest/keys", 0); val keys = page.body?.optJSONObject("data")
+    val left = keys?.optInt("remaining_keys", -1) ?: -1; val wait = keys?.optInt("cooldown_seconds") ?: 0
+    // Already opened with an earlier key: nothing to ask.
+    val opened = keys?.words("unlocked_episodes")?.contains("${item.anime}:${item.episode}") == true
+    LaunchedEffect(opened) { if (opened) gate.answer(true) }
+    if (opened || keys == null && page.error == null) return
     Ask(
-        "Tonton episode ${item.number}?", (if (left >= 0) "Kamu punya $left kunci tamu, dan episode baru memakai satu. " else "Episode baru memakai satu kunci tamu. ") +
-            "Episode yang sudah dibuka bisa diputar lagi tanpa kunci.", { gate.answer(false) },
+        "Tonton episode ${item.number}?", when {
+            left == 0 -> "Kunci tamu habis" + (if (wait > 0) ", terisi lagi dalam ${span(wait)}. " else ". ") + "Dengan akun, semua episode terbuka tanpa kunci."
+            left > 0 -> "Kamu punya $left kunci tamu, dan episode baru memakai satu. Episode yang sudah dibuka bisa diputar lagi tanpa kunci."
+            else -> "Episode baru memakai satu kunci tamu. Episode yang sudah dibuka bisa diputar lagi tanpa kunci."
+        }, { gate.answer(false) },
     ) {
         Action("Pakai 1 kunci", Modifier.fillMaxWidth(), Icons.Key, enabled = left != 0) { gate.answer(true) }
         Quiet("Masuk, tonton tanpa kunci", Modifier.fillMaxWidth(), Icons.Person, if (c.night) c.done else c.tile) { gate.login(context) }

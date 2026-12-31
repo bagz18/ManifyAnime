@@ -135,10 +135,7 @@ class Http(private val session: Session) : Transport {
     override suspend fun streams(anime: Int, episode: Int): List<Stream> = withContext(Dispatchers.IO) {
         if (!session.signed.value) {
             val quota = call("guest/keys/consume", json("anime_id" to anime, "episode_id" to episode)).getJSONObject("data")
-            if (!quota.getBoolean("allowed")) {
-                val wait = quota.optInt("cooldown_seconds")
-                throw Told("Kunci tamu habis. Coba lagi dalam " + (if (wait >= 60) "${(wait + 59) / 60} menit." else "$wait detik."))
-            }
+            if (!quota.getBoolean("allowed")) throw Told("Kunci tamu habis. Coba lagi dalam ${span(quota.optInt("cooldown_seconds"))}.")
         }
         val box = call("android/episode/$episode/streams", json("recipient" to Base64.encodeToString(pair.public.encoded, Base64.NO_WRAP))).getJSONObject("data")
         Stream.list(unseal(box, pair.private, episode))

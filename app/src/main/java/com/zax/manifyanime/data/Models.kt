@@ -182,6 +182,13 @@ data class Backdrop(val url: String, val x: Float, val y: Float) {
     }
 }
 
+/** A waiting time in words, rounded up. */
+fun span(seconds: Int): String = when {
+    seconds < 60 -> "$seconds detik"
+    seconds < 3600 -> "${(seconds + 59) / 60} menit"
+    else -> "${seconds / 3600} jam" + ((seconds % 3600 + 59) / 60).let { if (it in 1..59) " $it menit" else "" }
+}
+
 fun away(at: Long, now: Long = System.currentTimeMillis()): String {
     val minutes = Math.floorDiv(at - now, 60_000L)
     return when {
