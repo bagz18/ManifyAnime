@@ -37,6 +37,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -90,6 +92,13 @@ val windowHeight: Dp
 /** Status bar, or the camera cut-out where that reaches lower. */
 val topEdge: WindowInsets
     @Composable get() = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
+
+/** Type keeps the font's full height above and below a line. For large figures this takes that empty part away, so they sit where they look like they sit. */
+fun Modifier.snug(size: TextUnit) = layout { item, limits ->
+    val top = (size.toPx() * .20f).roundToInt(); val bottom = (size.toPx() * .15f).roundToInt()
+    val placed = item.measure(limits.copy(minHeight = 0, maxHeight = if (limits.hasBoundedHeight) limits.maxHeight + top + bottom else limits.maxHeight))
+    layout(placed.width, limits.constrainHeight(placed.height - top - bottom)) { placed.place(0, -top) }
+}
 
 /** Lets a sideways row run to the screen edge although its page is padded. */
 fun Modifier.bleed(start: Boolean = true) = layout { item, limits ->

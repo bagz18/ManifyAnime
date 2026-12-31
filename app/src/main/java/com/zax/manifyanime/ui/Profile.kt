@@ -114,8 +114,8 @@ private fun Member() {
     Bento(Trays.profile) {
         BrandTile(Ribbon.Azure) {
             Column(Modifier.fillMaxSize().padding(14.dp)) {
-                Text(if (u.optBoolean("is_premium")) "Level, Manify Plus" else "Level", style = Type.small)
-                Text("${u.optInt("level")}", Modifier.padding(top = 7.dp).weight(1f), style = Type.figure.copy(fontSize = 92.sp), maxLines = 1)
+                Text(if (u.flag("is_premium")) "Level, Manify Plus" else "Level", style = Type.small)
+                Text("${u.optInt("level")}", Modifier.padding(top = 11.dp).weight(1f).snug(92.sp), style = Type.figure.copy(fontSize = 92.sp), maxLines = 1)
                 Text("${number(u.optInt("exp"))} EXP", style = Type.small)
             }
         }

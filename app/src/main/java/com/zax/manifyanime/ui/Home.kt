@@ -145,7 +145,7 @@ private fun Lead(going: Watch?, spotlight: List<Anime>, modifier: Modifier, rows
                                 else listOf(a!!.type, a.score?.let { "Skor $it" }.orEmpty()).filter { it.isNotEmpty() }.joinToString("   "),
                                 style = Type.small, color = hue.tint, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
-                            Text(title, Modifier.weight(1f).padding(top = 9.dp, bottom = 10.dp), style = Type.title, autoSize = TextAutoSize.StepBased(22.sp, 44.sp, 1.sp), overflow = TextOverflow.Ellipsis)
+                            Text(title, Modifier.weight(1f).padding(top = 10.dp, bottom = 10.dp).snug(30.sp), style = Type.title, autoSize = TextAutoSize.StepBased(22.sp, 44.sp, 1.sp), overflow = TextOverflow.Ellipsis)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Disc(if (w != null) Icons.Play else Icons.Forward)
                                 Spacer(Modifier.width(11.dp))
@@ -179,7 +179,7 @@ private fun TodayTray(modifier: Modifier) {
         BrandTile(Ribbon.Sky, label = "Buka jadwal", onClick = { nav.tab("schedule") }) {
             Column(Modifier.fillMaxSize().padding(14.dp)) {
                 Text("$name, ${date.format(DateTimeFormatter.ofPattern("MMMM", Indonesia))}", style = Type.small, maxLines = 1)
-                Text("${date.dayOfMonth}", Modifier.padding(top = 7.dp).weight(1f), style = Type.figure.copy(fontSize = 92.sp), maxLines = 1)
+                Text("${date.dayOfMonth}", Modifier.padding(top = 11.dp).weight(1f).snug(92.sp), style = Type.figure.copy(fontSize = 92.sp), maxLines = 1)
                 val next = airing.firstOrNull { it.airsAt > System.currentTimeMillis() } ?: airing.firstOrNull()
                 Text(
                     when { schedule == null -> "Buka jadwal"; next == null -> "Tidak ada rilis hari ini"; else -> "${next.releaseTime} ${next.title}".trim() },
@@ -246,7 +246,7 @@ private fun Podium(list: List<Anime>) {
                         Row {
                             Poster(a.poster, a.title, Modifier.fillMaxHeight().aspectRatio(.75f, true).hero("top-${a.id}"))
                             Column(Modifier.weight(1f).fillMaxHeight().padding(14.dp)) {
-                                Text("1", style = Type.figure, color = hue.tint)
+                                Text("1", Modifier.snug(64.sp), style = Type.figure, color = hue.tint)
                                 Text(a.title, Modifier.weight(1f).padding(top = 10.dp, bottom = 8.dp), style = Type.head, autoSize = TextAutoSize.StepBased(19.sp, 32.sp, 1.sp), overflow = TextOverflow.Ellipsis)
                                 Text(episodes(a), style = Type.small, color = hue.tint, maxLines = 1)
                             }

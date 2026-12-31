@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.media.MediaMetadataRetriever
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -29,7 +32,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.util.regex.Pattern
 
 /** Uses the app from the outside, by touching the screen, and photographs every stop. */
 @RunWith(AndroidJUnit4::class)
@@ -82,28 +84,43 @@ class JourneyTest {
     private fun press(name: String) = touch { label(name) }
     private fun tab(name: String) { touch { phone.findObject(By.desc(name)) ?: seek(By.text(name), 15_000) ?: throw AssertionError("no tab: $name") }; pause(500) }
     private fun back() { phone.pressBack(); pause(700) }
-    private fun swipe(share: Double) { val x = phone.displayWidth / 2; val y = (phone.displayHeight * if (share > 0) .74 else .34).toInt(); phone.swipe(x, y, x, (y - phone.displayHeight * share).toInt(), 28); pause(650) }
+    private fun swipe(share: Double) { val x = phone.displayWidth / 2; val y = (phone.displayHeight * if (share > 0) .74 else .34).toInt(); phone.swipe(x, y, x, (y - phone.displayHeight * share).toInt(), 80); pause(550) }
     private fun scrollTo(text: String, share: Double = .45) { repeat(16) { if (phone.hasObject(By.textContains(text))) return; swipe(share) }; see(text, 1000) }
 
     private fun shot(name: String, settle: Long = 900) {
         pause(settle)
         val picture = tools.uiAutomation.takeScreenshot() ?: return
-        File(context.getExternalFilesDir(null), "shots").apply { mkdirs() }.let { File(it, "$name.jpg") }.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 84, it) }
+        File(context.filesDir, "shots").apply { mkdirs() }.let { File(it, "$name.jpg") }.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 84, it) }
+    }
+
+    /** Lays moments from the recording side by side, 65 ms apart. */
+    private fun strip(name: String) = runCatching {
+        val file = File(context.getExternalFilesDir(null), "flight.mp4"); shell("cp /sdcard/flight.mp4 ${file.path}")
+        val film = MediaMetadataRetriever().apply { setDataSource(file.path) }; val w = 160; val h = 356; val across = 12
+        val sheet = Bitmap.createBitmap(w * across, h * 4, Bitmap.Config.ARGB_8888); val canvas = Canvas(sheet)
+        repeat(across * 4) { i -> film.getScaledFrameAtTime(250_000L + i * 65_000L, MediaMetadataRetriever.OPTION_CLOSEST, w, h)?.let { canvas.drawBitmap(it, (i % across * w).toFloat(), (i / across * h).toFloat(), null) } }
+        File(context.filesDir, "shots/$name.jpg").outputStream().use { sheet.compress(Bitmap.CompressFormat.JPEG, 86, it) }
     }
 
     // The player
     private fun controls() { if (!phone.hasObject(By.desc("Posisi video"))) { val r = label("Video").visibleBounds; phone.click(r.left + r.width() / 2, r.top + r.height() / 5); pause(500) } }
     private fun playing() { val end = SystemClock.uptimeMillis() + 40_000; while (SystemClock.uptimeMillis() < end) { controls(); if (phone.hasObject(By.desc("Jeda"))) return; pause(400) }; throw AssertionError("the video never started") }
-    private val clock: Pattern = Pattern.compile("(\\d+):(\\d\\d)")
+    /** Everything on screen right now, read straight from the accessibility tree. */
+    private fun nodes(): List<AccessibilityNodeInfo> { val all = mutableListOf<AccessibilityNodeInfo>(); fun walk(n: AccessibilityNodeInfo?) { if (n == null) return; all += n; for (i in 0 until n.childCount) walk(n.getChild(i)) }; walk(tools.uiAutomation.rootInActiveWindow); return all }
     /** Seconds shown at the left end of the timeline. */
     private fun time(): Int {
-        repeat(6) { try { controls(); phone.findObjects(By.text(clock)).minByOrNull { it.visibleBounds.left }?.text?.let { t -> clock.matcher(t).let { if (it.matches()) return it.group(1)!!.toInt() * 60 + it.group(2)!!.toInt() } } } catch (_: StaleObjectException) { }; pause(150) }
-        throw AssertionError("no time on screen")
+        val clock = Regex("(\\d+):(\\d\\d)")
+        repeat(8) {
+            controls()
+            val shown = nodes().mapNotNull { n -> clock.matchEntire(n.text ?: "")?.let { m -> Rect().also(n::getBoundsInScreen).left to m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt() } }
+            if (shown.isNotEmpty()) return shown.minBy { it.first }.second
+            pause(200)
+        }
+        phone.dumpWindowHierarchy(File(context.filesDir, "shots/no-time.jpg.xml")); throw AssertionError("no time on screen")
     }
     private fun jumpTo(ms: Float) {
         controls()
-        fun find(n: AccessibilityNodeInfo?): AccessibilityNodeInfo? { if (n == null) return null; if (n.contentDescription == "Posisi video") return n; for (i in 0 until n.childCount) find(n.getChild(i))?.let { return it }; return null }
-        val bar = find(tools.uiAutomation.rootInActiveWindow) ?: throw AssertionError("no timeline")
+        val bar = nodes().firstOrNull { it.contentDescription == "Posisi video" } ?: throw AssertionError("no timeline")
         assertTrue(bar.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, ms) }))
     }
     /** True when the picture just under a line of text changes from one moment to the next. */
@@ -170,7 +187,7 @@ class JourneyTest {
         shot("30-dark-home", 3500)
         // Filmed, to see the poster fly to the next page and back
         val film = tools.uiAutomation.executeShellCommand("screenrecord --time-limit 5 --size 432x960 /sdcard/flight.mp4")
-        pause(900); tap("One Piece"); pause(1300); back(); pause(2500); film.close()
+        pause(900); tap("One Piece"); pause(1100); back(); pause(3600); film.close(); strip("41-flight")
 
         tap("One Piece"); see("Mulai episode 1"); shot("31-dark-detail", 2000)
         tap("Mulai episode 1"); see("4 kunci tamu"); shot("32-guest-key"); assertTrue("asking spends nothing", fake.posted.none { it.first == "streams" })

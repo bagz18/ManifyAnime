@@ -6,8 +6,8 @@ adb install -r -g app-debug.apk && adb install -r -g app-debug-androidTest.apk |
 adb logcat -c
 only=""; [ "$part" = member ] || only="-e class $pkg.JourneyTest#$part"
 adb shell am instrument -w -r $only -e part "$part" $pkg.test/androidx.test.runner.AndroidJUnitRunner > out/$part.txt
-adb pull /sdcard/Android/data/$pkg/files/shots out/ >/dev/null 2>&1
-adb pull /sdcard/flight.mp4 out/ >/dev/null 2>&1
+# The debug build may read its own folder, which works the same on every Android version
+adb exec-out run-as $pkg tar cf - -C files shots | tar xf - -C out
 adb logcat -d -v brief '*:E' | grep -iE "AndroidRuntime|manify|ExoPlayer" | head -150 > out/$part-errors.txt
 grep -E "^OK|^FAILURES|Tests run|Error in|AssertionError|Exception:" out/$part.txt | sort -u | head -20
 grep -q "^OK (" out/$part.txt

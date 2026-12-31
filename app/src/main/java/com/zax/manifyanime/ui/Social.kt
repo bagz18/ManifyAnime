@@ -241,7 +241,7 @@ fun RanksScreen() {
 @Composable
 private fun First(r: JSONObject) = BrandTile(Ribbon.Cobalt) {
     Column(Modifier.fillMaxSize().padding(14.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text("1", style = Type.figure.copy(fontSize = 76.sp)); Avatar(imageUrl(r.str("avatar_url")), r.author(), 54.dp) }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text("1", Modifier.snug(76.sp), style = Type.figure.copy(fontSize = 76.sp)); Avatar(imageUrl(r.str("avatar_url")), r.author(), 54.dp) }
         Spacer(Modifier.weight(1f))
         Text(r.author(), style = Type.item.copy(fontSize = 24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(r.str("score_label"), Modifier.padding(top = 6.dp), style = Type.small, color = Color.White.copy(.88f), maxLines = 1)
