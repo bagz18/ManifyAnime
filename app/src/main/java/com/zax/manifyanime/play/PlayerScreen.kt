@@ -140,6 +140,8 @@ fun PlayerScreen(arg: String, activity: MainActivity) {
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (full) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
     }
+    // Turning the phone restores the theme's own bar colours, which would be dark icons on the black strip here.
+    LaunchedEffect(config, full) { repeat(3) { bars.isAppearanceLightStatusBars = false; delay(250) } }
     DisposableEffect(Unit) {
         val light = bars.isAppearanceLightStatusBars
         bars.isAppearanceLightStatusBars = false
@@ -404,7 +406,7 @@ private fun BoxScope.SidePanel(menu: String, close: () -> Unit, content: @Compos
     BackHandler(menu.isNotEmpty(), close)
     AnimatedVisibility(menu.isNotEmpty(), Modifier.fillMaxSize(), enter = fadeIn(tween(120)), exit = fadeOut(tween(120))) { Box(Modifier.background(Color.Black.copy(.45f)).clickable(null, null, onClick = close)) }
     AnimatedVisibility(menu.isNotEmpty(), Modifier.align(Alignment.CenterEnd), enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) {
-        Column(Modifier.fillMaxHeight().width(330.dp).background(c.tray, RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp)).verticalScroll(rememberScrollState()).padding(18.dp).displayCutoutPadding()) { content() }
+        Column(Modifier.fillMaxHeight().width(330.dp).background(c.tray, RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp)).verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End)).padding(18.dp)) { content() }
     }
 }
 
