@@ -232,7 +232,10 @@ private fun GuestAsk(item: Watch, gate: Gate) {
     // Already opened with an earlier key: nothing to ask.
     val opened = keys?.words("unlocked_episodes")?.contains("${item.anime}:${item.episode}") == true
     LaunchedEffect(opened) { if (opened) gate.answer(true) }
-    if (opened || keys == null && page.error == null) return
+    // A quick answer avoids a flash of the question; a slow one must not make the tap feel dead.
+    var early by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { delay(350); early = false }
+    if (opened || early && keys == null && page.error == null) return
     Ask(
         "Tonton episode ${item.number}?", when {
             left == 0 -> "Kunci tamu habis" + (if (wait > 0) ", terisi lagi dalam ${span(wait)}. " else ". ") + "Dengan akun, semua episode terbuka tanpa kunci."
