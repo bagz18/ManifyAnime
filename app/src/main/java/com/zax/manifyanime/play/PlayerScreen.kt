@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -294,8 +295,11 @@ private fun Controls(
     fill: () -> Unit, back: () -> Unit, open: (String) -> Unit, stretch: () -> Unit, lock: () -> Unit, float: () -> Unit,
 ) {
     val phase = p.phase
+    // The camera cut-out sits on one side only. Giving both sides the same room keeps the play button in the middle.
+    val cut = WindowInsets.displayCutout.asPaddingValues()
+    val side = maxOf(cut.calculateLeftPadding(LayoutDirection.Ltr), cut.calculateRightPadding(LayoutDirection.Ltr))
     CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
-        Column(Modifier.fillMaxSize().background(Color.Black.copy(if (phase == Phase.Ready || phase == Phase.Loading) .5f else .72f)).then(if (full) Modifier.displayCutoutPadding().padding(horizontal = 18.dp, vertical = 8.dp) else Modifier.padding(horizontal = 6.dp, vertical = 2.dp)), Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxSize().background(Color.Black.copy(if (phase == Phase.Ready || phase == Phase.Loading) .5f else .72f)).then(if (full) Modifier.padding(horizontal = side + 18.dp, vertical = 8.dp) else Modifier.padding(horizontal = 6.dp, vertical = 2.dp)), Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconAction(Icons.Back, if (full) "Keluar dari layar penuh" else "Kembali", onClick = back)
                 Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {

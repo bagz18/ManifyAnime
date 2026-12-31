@@ -49,6 +49,7 @@ class JourneyTest {
     @Before fun reset() {
         listOf("manify-native", "manify-session").forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
         shell("settings put system screen_off_timeout 1800000")
+        shell("settings put secure immersive_mode_confirmations confirmed") // Android's one-time full screen hint
         // A playing video never goes idle, so waiting for that would only cost time.
         Configurator.getInstance().setWaitForIdleTimeout(400).setWaitForSelectorTimeout(400)
     }
@@ -241,8 +242,10 @@ class JourneyTest {
         near("after joining")
         fake.host("paused"); shows("Putar", "the host paused, the guest did not")
         fake.host("playing", 480_000); shows("Jeda", "the host resumed, the guest did not"); near("after the host jumped")
-        controls(); press("Jeda"); pause(9000); controls(); assertTrue("a guest's own pause holds", phone.hasObject(By.desc("Putar")))
-        press("Putar"); shows("Jeda", "the guest came back"); near("after coming back"); shot("81-party-back")
+        // Presses a control that hides by itself, and looks whether it took effect
+        fun turn(from: String, to: String) { repeat(6) { controls(); if (phone.hasObject(By.desc(to))) return; phone.findObject(By.desc(from))?.click(); pause(700) }; lost("$from did nothing") }
+        turn("Jeda", "Putar"); repeat(3) { pause(3000); controls(); if (!phone.hasObject(By.desc("Putar"))) lost("a guest's own pause did not hold") }
+        turn("Putar", "Jeda"); near("after coming back"); shot("81-party-back")
         assertTrue("guests never steer the room", fake.posted.none { it.first.endsWith("/sync") })
         fake.host("ended"); see("Ruang sudah ditutup"); see("Ruang aktif")
     }
