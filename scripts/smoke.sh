@@ -7,6 +7,8 @@ tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 keytool -genkeypair -keystore t.jks -storepass android -keypass android -alias t -keyalg RSA -keysize 2048 -validity 2 -dname CN=test >/dev/null 2>&1
 "$tools/apksigner" sign --ks t.jks --ks-pass pass:android --out release.apk app-release-unsigned.apk
 adb install -r release.apk || exit 1
+# A slow emulator may announce that its own launcher hangs; that must not cover the app
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 
 look() { sleep "${2:-3}"; adb exec-out screencap -p > "out/release-$1.png"; }
