@@ -77,15 +77,18 @@ class JourneyTest {
 
     // Finding and touching things
     private fun seek(by: BySelector, wait: Long): UiObject2? = phone.wait(Until.findObject(by), wait)
-    private fun see(text: String, wait: Long = 15_000): UiObject2 = seek(By.textContains(text), wait) ?: throw AssertionError("not on screen: $text")
-    private fun label(text: String, wait: Long = 15_000): UiObject2 = seek(By.desc(text), wait) ?: throw AssertionError("no such control: $text")
+    private fun see(text: String, wait: Long = 15_000): UiObject2 = seek(By.textContains(text), wait) ?: lost("not on screen: $text")
+    private fun label(text: String, wait: Long = 15_000): UiObject2 = seek(By.desc(text), wait) ?: lost("no such control: $text")
     private fun touch(find: () -> UiObject2) { repeat(3) { try { find().click(); pause(350); return } catch (_: StaleObjectException) { pause(200) } }; find().click() }
-    private fun tap(text: String) = touch { seek(By.text(text), 15_000) ?: throw AssertionError("not on screen: $text") }
+    private fun tap(text: String) = touch { seek(By.text(text), 15_000) ?: lost("not on screen: $text") }
     private fun press(name: String) = touch { label(name) }
-    private fun tab(name: String) { touch { phone.findObject(By.desc(name)) ?: seek(By.text(name), 15_000) ?: throw AssertionError("no tab: $name") }; pause(500) }
+    private fun tab(name: String) { touch { phone.findObject(By.desc(name)) ?: seek(By.text(name), 15_000) ?: lost("no tab: $name") }; pause(500) }
     private fun back() { phone.pressBack(); pause(700) }
-    private fun swipe(share: Double) { val x = phone.displayWidth / 2; val y = (phone.displayHeight * if (share > 0) .74 else .34).toInt(); phone.swipe(x, y, x, (y - phone.displayHeight * share).toInt(), 80); pause(550) }
-    private fun scrollTo(text: String, share: Double = .45) { repeat(16) { if (phone.hasObject(By.textContains(text))) return; swipe(share) }; see(text, 1000) }
+    private fun swipe(share: Double, steps: Int = 80) { val x = phone.displayWidth / 2; val y = (phone.displayHeight * if (share > 0) .74 else .34).toInt(); phone.swipe(x, y, x, (y - phone.displayHeight * share).toInt(), steps); pause(550) }
+    /** Slowly down the page, then back up, so nothing is flung past. */
+    private fun scrollTo(text: String) { for (share in List(18) { .36 } + List(18) { -.36 }) { if (phone.hasObject(By.textContains(text))) return; swipe(share, 150) }; see(text, 1000) }
+    /** Keeps a picture of what was on screen when a step went wrong. */
+    private fun lost(what: String): Nothing { shot("99-lost", 0); throw AssertionError(what) }
 
     private fun shot(name: String, settle: Long = 900) {
         pause(settle)
@@ -104,7 +107,7 @@ class JourneyTest {
 
     // The player
     private fun controls() { if (!phone.hasObject(By.desc("Posisi video"))) { val r = label("Video").visibleBounds; phone.click(r.left + r.width() / 2, r.top + r.height() / 5); pause(500) } }
-    private fun playing() { val end = SystemClock.uptimeMillis() + 40_000; while (SystemClock.uptimeMillis() < end) { controls(); if (phone.hasObject(By.desc("Jeda"))) return; pause(400) }; throw AssertionError("the video never started") }
+    private fun playing() { val end = SystemClock.uptimeMillis() + 40_000; while (SystemClock.uptimeMillis() < end) { controls(); if (phone.hasObject(By.desc("Jeda"))) return; pause(400) }; lost("the video never started") }
     /** Everything on screen right now, read straight from the accessibility tree. */
     private fun nodes(): List<AccessibilityNodeInfo> { val all = mutableListOf<AccessibilityNodeInfo>(); fun walk(n: AccessibilityNodeInfo?) { if (n == null) return; all += n; for (i in 0 until n.childCount) walk(n.getChild(i)) }; walk(tools.uiAutomation.rootInActiveWindow); return all }
     /** Seconds shown at the left end of the timeline. */
@@ -116,7 +119,7 @@ class JourneyTest {
             if (shown.isNotEmpty()) return shown.minBy { it.first }.second
             pause(200)
         }
-        phone.dumpWindowHierarchy(File(context.filesDir, "shots/no-time.jpg.xml")); throw AssertionError("no time on screen")
+        lost("no time on screen")
     }
     private fun jumpTo(ms: Float) {
         controls()
@@ -212,8 +215,8 @@ class JourneyTest {
         start(signed = true, theme = "dark"); fake.host("playing", 300_000)
         tap("Nonton bareng"); see("Ruang aktif"); label("KP-7XK2QD").text = "kp-7xk2qd"; pause(500); tap("Gabung")
         playing(); see("Ikuti host"); shot("80-party")
-        fun near(what: String) { val end = SystemClock.uptimeMillis() + 12_000; var gap = 99L; while (SystemClock.uptimeMillis() < end) { gap = fake.hostAt() / 1000 - time(); if (gap in -4..4) return; pause(500) }; throw AssertionError("$what: ${gap}s away from the host") }
-        fun shows(control: String, what: String) { val end = SystemClock.uptimeMillis() + 14_000; while (SystemClock.uptimeMillis() < end) { controls(); if (phone.hasObject(By.desc(control))) return; pause(400) }; throw AssertionError(what) }
+        fun near(what: String) { val end = SystemClock.uptimeMillis() + 12_000; var gap = 99L; while (SystemClock.uptimeMillis() < end) { gap = fake.hostAt() / 1000 - time(); if (gap in -4..4) return; pause(500) }; lost("$what: ${gap}s away from the host") }
+        fun shows(control: String, what: String) { val end = SystemClock.uptimeMillis() + 14_000; while (SystemClock.uptimeMillis() < end) { controls(); if (phone.hasObject(By.desc(control))) return; pause(400) }; lost(what) }
         near("after joining")
         fake.host("paused"); shows("Putar", "the host paused, the guest did not")
         fake.host("playing", 480_000); shows("Jeda", "the host resumed, the guest did not"); near("after the host jumped")
