@@ -10,6 +10,8 @@ import android.media.MediaMetadataRetriever
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -94,6 +96,15 @@ class JourneyTest {
         pause(settle)
         val picture = tools.uiAutomation.takeScreenshot() ?: return
         File(context.filesDir, "shots").apply { mkdirs() }.let { File(it, "$name.jpg") }.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 84, it) }
+    }
+
+    /** Two quick taps. Sent as raw touches, because a slow emulator would otherwise turn them into two separate ones. */
+    private fun twice(x: Int, y: Int) = repeat(2) {
+        val down = SystemClock.uptimeMillis()
+        for (action in intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val touch = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x.toFloat(), y.toFloat(), 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+            tools.uiAutomation.injectInputEvent(touch, false); touch.recycle(); pause(if (action == MotionEvent.ACTION_DOWN) 25 else 55)
+        }
     }
 
     /** Lays moments from the recording side by side. */
@@ -199,8 +210,7 @@ class JourneyTest {
         tap("Mulai episode 1"); tap("Pakai 1 kunci"); playing(); shot("33-dark-player", 2500); assertEquals(1, fake.posted.count { it.first == "streams" })
         // Twice on the right goes forward, twice on the left goes back
         val before = time(); val r = label("Video").visibleBounds
-        fun double(share: Double) { val x = r.left + (r.width() * share).toInt(); val y = r.top + r.height() / 3; phone.click(x, y); pause(90); phone.click(x, y) }
-        double(.88); pause(120); shot("33b-double-tap", 0); pause(900); val after = time(); assertTrue("double tap moves forward: $before then $after", after >= before + 9)
+        twice(r.left + r.width() * 22 / 25, r.top + r.height() / 3); pause(120); shot("33b-double-tap", 0); pause(900); val after = time(); assertTrue("double tap moves forward: $before then $after", after >= before + 9)
         back(); see("Lanjut episode 1")
         // An episode opened before never asks again, even when no trace of it is left on the phone
         tools.runOnMainSync { Manify.core.store.keep(emptyList()) }; see("Mulai episode 1"); tap("Mulai episode 1"); playing(); back()
