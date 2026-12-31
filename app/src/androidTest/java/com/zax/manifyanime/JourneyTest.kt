@@ -243,7 +243,7 @@ class JourneyTest {
         fake.host("paused"); shows("Putar", "the host paused, the guest did not")
         fake.host("playing", 480_000); shows("Jeda", "the host resumed, the guest did not"); near("after the host jumped")
         // Presses a control that hides by itself, and looks whether it took effect
-        fun turn(from: String, to: String) { repeat(6) { controls(); if (phone.hasObject(By.desc(to))) return; phone.findObject(By.desc(from))?.click(); pause(700) }; lost("$from did nothing") }
+        fun turn(from: String, to: String) { repeat(6) { controls(); if (phone.hasObject(By.desc(to))) return; try { phone.findObject(By.desc(from))?.click() } catch (_: StaleObjectException) { }; pause(700) }; lost("$from did nothing") }
         turn("Jeda", "Putar"); repeat(3) { pause(3000); controls(); if (!phone.hasObject(By.desc("Putar"))) lost("a guest's own pause did not hold") }
         turn("Putar", "Jeda"); near("after coming back"); shot("81-party-back")
         assertTrue("guests never steer the room", fake.posted.none { it.first.endsWith("/sync") })
