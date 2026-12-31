@@ -145,7 +145,7 @@ class JourneyTest {
 
         tab("Jelajah"); see("judul"); shot("06-search", 2200)
         label("Judul anime").text = "piece"; shot("07-search-typed", 2500); assertTrue("results replace the genre wall", phone.wait(Until.gone(By.text("Award Winning")), 5000)); see("One Piece")
-        back(); tap("One Piece"); see("Lanjut episode 1.183"); shot("08-detail-long", 2200)
+        tap("One Piece"); see("Lanjut episode 1.183"); shot("08-detail-long", 2200)
         swipe(.6); shot("09-detail-episodes"); label("Episode 1183").longClick(); see("sampai sini"); shot("10-episode-sheet"); back(); label("Episode 1183")
 
         tab("Koleksi"); see("Disimpan 4"); shot("11-library", 2200); tap("Riwayat 3"); shot("12-history", 1200)
@@ -210,7 +210,7 @@ class JourneyTest {
     @Test fun party() {
         assumeTrue(part == "party" || part.isEmpty())
         start(signed = true, theme = "dark"); fake.host("playing", 300_000)
-        tap("Nonton bareng"); see("Ruang aktif"); label("KP-7XK2QD").text = "kp-7xk2qd"; pause(400); back(); tap("Gabung")
+        tap("Nonton bareng"); see("Ruang aktif"); label("KP-7XK2QD").text = "kp-7xk2qd"; pause(500); tap("Gabung")
         playing(); see("Ikuti host"); shot("80-party")
         fun near(what: String) { val end = SystemClock.uptimeMillis() + 12_000; var gap = 99L; while (SystemClock.uptimeMillis() < end) { gap = fake.hostAt() / 1000 - time(); if (gap in -4..4) return; pause(500) }; throw AssertionError("$what: ${gap}s away from the host") }
         fun shows(control: String, what: String) { val end = SystemClock.uptimeMillis() + 14_000; while (SystemClock.uptimeMillis() < end) { controls(); if (phone.hasObject(By.desc(control))) return; pause(400) }; throw AssertionError(what) }
