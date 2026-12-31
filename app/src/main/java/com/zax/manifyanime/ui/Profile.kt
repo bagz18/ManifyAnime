@@ -55,9 +55,9 @@ fun ProfileScreen() {
         }
         Section("Tampilan")
         Choices(listOf("system" to "Sistem", "light" to "Terang", "dark" to "Gelap"), theme) { core.store.setTheme(it) }
-        Setting("Latar komentar bergerak", "Banner milik anggota Plus di komentar dan obrolan", motion, Modifier.padding(top = Gap)) { core.store.setMotion(!motion) }
+        Setting("Latar komentar bergerak", "Banner anggota Plus di komentar", motion, Modifier.padding(top = Gap)) { core.store.setMotion(!motion) }
         Section("Pemutaran")
-        Setting("Lanjut otomatis", "Episode berikutnya diputar begitu yang ini selesai", auto) { core.store.setAutoplay(!auto) }
+        Setting("Lanjut otomatis", "Langsung putar episode berikutnya", auto) { core.store.setAutoplay(!auto) }
         Section("Penyimpanan")
         Posters()
         if (signed) {

@@ -92,6 +92,8 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
     private var lastSave = 0L; private var lastSend = 0L
     private var asleep = false; private var resumeLater = false
     private var released = false
+    /** The connection dropped, so playback may pick itself up once it returns. */
+    var lost = false; private set
     /** A guest who paused for a moment. The host's clock runs on, and is caught up with on return. */
     private var stepped = false
 
@@ -110,7 +112,7 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
         save(true)
         job?.cancel()
         player.stop(); player.clearMediaItems()
-        item = next; streams = emptyList(); active = 0; tried = 0; started = false; waiting = true; stepped = false
+        item = next; streams = emptyList(); active = 0; tried = 0; started = false; waiting = true; stepped = false; lost = false
         savedAt = -1; sentAt = -1; buffered = 0
         position = next.seconds * 1000L; duration = next.length * 1000L
         phase = Phase.Loading
@@ -121,7 +123,7 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
                 streams = found
                 if (found.isEmpty()) phase = Phase.Failed("Video episode ini belum tersedia.")
                 else load(found.indexOfFirst { it.quality == core.store.quality }.coerceAtLeast(0), position)
-            }.onFailure { phase = Phase.Failed(it.told()) }
+            }.onFailure { lost = it !is Told; phase = Phase.Failed(it.told()) }
         }
     }
 
@@ -143,7 +145,7 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
     private fun failed() {
         tried++
         if (tried < minOf(streams.size, 5)) load((active + 1) % streams.size, position)
-        else { player.stop(); phase = Phase.Failed("Video tidak bisa dimuat. Periksa koneksi, atau pilih kualitas lain.") }
+        else { player.stop(); phase = Phase.Failed(if (lost) "Koneksi terputus. Video lanjut sendiri begitu tersambung lagi." else "Video tidak bisa dimuat. Coba lagi, atau pilih kualitas lain.") }
     }
     /** Addresses expire, so trying again asks the server for fresh ones. */
     fun retry() = open(item.copy(seconds = (position / 1000).toInt(), length = (duration / 1000).toInt()))
@@ -188,6 +190,7 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
         }
     }
     override fun onPlayerError(error: PlaybackException) {
+        lost = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
         val unreadable = error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED || error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
         if (unreadable && !asHls && streams.isNotEmpty()) load(active, position, true) else failed()
     }

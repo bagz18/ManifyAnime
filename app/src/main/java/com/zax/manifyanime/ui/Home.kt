@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -57,7 +58,7 @@ fun HomeScreen() {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 24.dp)) {
             item("top") { HomeTop(offline = page.error != null && home != null) }
             if (home == null) item("wait") {
-                if (page.error != null) Trouble(page.error) { core.refresh("home", 0, true) }
+                if (page.error != null) Unreachable(page.error) { core.refresh("home", 0, true) }
                 else Column(verticalArrangement = Arrangement.spacedBy(Gap)) { Waiting(Trays.lead); Waiting(Trays.today); Waiting(Trays.left) }
             } else {
                 item("lead") {
@@ -301,7 +302,8 @@ private fun People() {
                 Glyph(Icons.Chat, 28.dp)
                 Spacer(Modifier.weight(1f))
                 if (chat.isEmpty()) Text("Belum ada obrolan. Mulai duluan.", style = Type.head)
-                chat.takeLast(2).forEach { m ->
+                // Larger phones have room for a third message
+                chat.takeLast(if (windowWidth >= 385.dp && LocalDensity.current.fontScale < 1.15f) 3 else 2).forEach { m ->
                     Column {
                         Text(m.str("display_name").ifEmpty { m.str("username") }, style = Type.small, color = Color(0xFFA9DCFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(m.str("text").ifEmpty { "Lampiran" }, style = Type.note, maxLines = 2, overflow = TextOverflow.Ellipsis)

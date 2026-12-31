@@ -75,6 +75,8 @@ fun SearchScreen(start: String) {
     var shown by rememberSaveable { mutableStateOf(key) }
     LaunchedEffect(key) { if (shown != key) { shown = key; grid.scrollToItem(0) } }
     var attempt by remember { mutableIntStateOf(0) }
+    val wakes by Manify.core.wakes.collectAsState()
+    LaunchedEffect(wakes) { if (results.error != null) { results.error = null; attempt++ } }
     val nearEnd by remember(results) { derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= grid.layoutInfo.totalItemsCount - 10 } }
     LaunchedEffect(results, nearEnd, results.page, attempt) { if (results.page == 0 || nearEnd && results.error == null) results.more() }
 

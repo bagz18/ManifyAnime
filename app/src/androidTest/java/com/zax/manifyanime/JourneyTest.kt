@@ -93,12 +93,12 @@ class JourneyTest {
         File(context.filesDir, "shots").apply { mkdirs() }.let { File(it, "$name.jpg") }.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 84, it) }
     }
 
-    /** Lays moments from the recording side by side, 65 ms apart. */
+    /** Lays moments from the recording side by side. */
     private fun strip(name: String) = runCatching {
         val file = File(context.getExternalFilesDir(null), "flight.mp4"); shell("cp /sdcard/flight.mp4 ${file.path}")
         val film = MediaMetadataRetriever().apply { setDataSource(file.path) }; val w = 160; val h = 356; val across = 12
         val sheet = Bitmap.createBitmap(w * across, h * 4, Bitmap.Config.ARGB_8888); val canvas = Canvas(sheet)
-        repeat(across * 4) { i -> film.getScaledFrameAtTime(250_000L + i * 65_000L, MediaMetadataRetriever.OPTION_CLOSEST, w, h)?.let { canvas.drawBitmap(it, (i % across * w).toFloat(), (i / across * h).toFloat(), null) } }
+        repeat(across * 4) { i -> film.getScaledFrameAtTime(900_000L + i * 150_000L, MediaMetadataRetriever.OPTION_CLOSEST, w, h)?.let { canvas.drawBitmap(it, (i % across * w).toFloat(), (i / across * h).toFloat(), null) } }
         File(context.filesDir, "shots/$name.jpg").outputStream().use { sheet.compress(Bitmap.CompressFormat.JPEG, 86, it) }
     }
 
@@ -144,7 +144,7 @@ class JourneyTest {
         tab("Beranda"); see("Tamat, siap maraton", 3000) // a tab is found where it was left
 
         tab("Jelajah"); see("judul"); shot("06-search", 2200)
-        label("Judul anime").text = "piece"; assertTrue(phone.wait(Until.gone(By.text("Fantasy")), 8000)); see("One Piece"); shot("07-search-typed", 1500)
+        label("Judul anime").text = "piece"; shot("07-search-typed", 2500); assertTrue("results replace the genre wall", phone.wait(Until.gone(By.text("Award Winning")), 5000)); see("One Piece")
         back(); tap("One Piece"); see("Lanjut episode 1.183"); shot("08-detail-long", 2200)
         swipe(.6); shot("09-detail-episodes"); label("Episode 1183").longClick(); see("sampai sini"); shot("10-episode-sheet"); back(); label("Episode 1183")
 
@@ -186,8 +186,9 @@ class JourneyTest {
         start(signed = false, theme = "dark", library = false)
         shot("30-dark-home", 3500)
         // Filmed, to see the poster fly to the next page and back
-        val film = tools.uiAutomation.executeShellCommand("screenrecord --time-limit 5 --size 432x960 /sdcard/flight.mp4")
-        pause(900); tap("One Piece"); pause(1100); back(); pause(3600); film.close(); strip("41-flight")
+        shell("settings put global animator_duration_scale 6")
+        val film = tools.uiAutomation.executeShellCommand("screenrecord --time-limit 9 --size 432x960 /sdcard/flight.mp4")
+        pause(900); tap("One Piece"); pause(3600); phone.pressBack(); pause(5600); film.close(); shell("settings put global animator_duration_scale 1"); strip("41-flight")
 
         tap("One Piece"); see("Mulai episode 1"); shot("31-dark-detail", 2000)
         tap("Mulai episode 1"); see("4 kunci tamu"); shot("32-guest-key"); assertTrue("asking spends nothing", fake.posted.none { it.first == "streams" })
@@ -220,6 +221,18 @@ class JourneyTest {
         press("Putar"); shows("Jeda", "the guest came back"); near("after coming back"); shot("81-party-back")
         assertTrue("guests never steer the room", fake.posted.none { it.first.endsWith("/sync") })
         fake.host("ended"); see("Ruang sudah ditutup"); see("Ruang aktif")
+    }
+
+    /** No connection at first start: the app says so, and fills itself in once there is one. */
+    @Test fun offline() {
+        assumeTrue(part == "party" || part.isEmpty())
+        context.filesDir.resolve("responses").deleteRecursively()
+        fake = FakeTransport(tools.context).apply { offline = true }
+        tools.runOnMainSync { Manify.core = Core(context, fake).apply { store.setTheme("light"); store.migrated = true } }
+        activity = ActivityScenario.launch(Intent(context, MainActivity::class.java))
+        see("Belum tersambung"); shot("82-offline"); tab("Jadwal"); see("Tidak tersambung"); tab("Beranda")
+        fake.offline = false; tools.runOnMainSync { Manify.core.awake() }
+        see("One Piece"); shot("83-online-again", 2500)
     }
 
     /** Small phone, large text, tablet: nothing may be cut off or crash. */

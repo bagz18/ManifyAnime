@@ -1,17 +1,21 @@
 package com.zax.manifyanime.data
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.IOException
 
 data class Load(val body: JSONObject? = null, val at: Long = 0, val busy: Boolean = false, val error: String? = null)
 
@@ -34,6 +38,12 @@ class Core(app: Context, transport: Transport? = null) {
 
     init {
         store.open(session.account)
+        // Back online: visible screens fill themselves and waiting progress is sent.
+        runCatching {
+            app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) { scope.launch { awake() } }
+            })
+        }
         scope.launch {
             var was = session.signed.value
             session.signed.collect { now ->
@@ -65,7 +75,7 @@ class Core(app: Context, transport: Transport? = null) {
                 val old = withContext(Dispatchers.IO) { store.cached(route) }
                 if (old != null && born == generation) flow.value = flow.value.copy(body = old)
             }
-            val result = runCatching { net.call(route) }
+            val result = runCatching { patiently(route) }
             (result.exceptionOrNull() as? CancellationException)?.let { throw it }
             if (born != generation) return@launch
             result.onSuccess { body ->
@@ -73,6 +83,12 @@ class Core(app: Context, transport: Transport? = null) {
                 if (keep) withContext(Dispatchers.IO) { store.cache(route, body.toString()) }
             }.onFailure { flow.value = flow.value.copy(busy = false, error = it.told()) }
         }
+    }
+
+    /** A dropped connection often returns within seconds, so a page asks three times before giving up. */
+    private suspend fun patiently(route: String): JSONObject {
+        for (wait in longArrayOf(800, 2500)) try { return net.call(route) } catch (e: Told) { throw e } catch (_: IOException) { delay(wait) }
+        return net.call(route)
     }
 
     /** Runs a request started by a tap and reports failure as a short notice. */

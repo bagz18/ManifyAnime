@@ -32,7 +32,8 @@ import javax.crypto.spec.SecretKeySpec
 
 /** An error whose message was written for the person using the app. */
 class Told(message: String) : IOException(message)
-fun Throwable.told() = if (this is Told) message.orEmpty() else "Koneksi gagal. Coba lagi."
+const val OFFLINE = "Tidak tersambung ke internet."
+fun Throwable.told() = if (this is Told) message.orEmpty() else OFFLINE
 
 private const val SAFE = Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
 private fun sha(text: String) = Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(text.toByteArray()), SAFE)

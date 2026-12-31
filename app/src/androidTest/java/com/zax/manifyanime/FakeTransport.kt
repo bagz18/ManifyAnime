@@ -12,6 +12,7 @@ import java.util.Collections
 class FakeTransport(private val context: Context) : Transport {
     val posted: MutableList<Pair<String, JSONObject>> = Collections.synchronizedList(mutableListOf())
     var keys = 4
+    @Volatile var offline = false
 
     // The host of a watch party, whose clock runs while they are playing
     private var hostFrom = 300_000L; private var hostSince = 0L; private var hostState = "playing"
@@ -47,6 +48,7 @@ class FakeTransport(private val context: Context) : Transport {
 
     override suspend fun call(route: String, body: JSONObject?, method: String): JSONObject {
         delay(40)
+        if (offline) throw java.io.IOException("no network")
         val path = route.substringBefore('?')
         if (body != null) posted += path to JSONObject(body.toString())
         return when {

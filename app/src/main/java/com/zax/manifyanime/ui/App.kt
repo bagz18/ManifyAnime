@@ -87,7 +87,8 @@ private val LocalStage = staticCompositionLocalOf<AnimatedVisibilityScope?> { nu
 fun Modifier.hero(key: String): Modifier {
     val shared = LocalShared.current; val stage = LocalStage.current
     if (key.isEmpty() || shared == null || stage == null || LocalNav.current.hero != key) return this
-    return with(shared) { this@hero.sharedElement(rememberSharedContentState(key), stage, clipInOverlayDuringTransition = OverlayClip(Round)) }
+    // Rounded only while it flies; at rest the tile around it does the rounding.
+    return with(shared) { this@hero.sharedElement(rememberSharedContentState(key), stage).then(if (isTransitionActive) Modifier.clip(Round) else Modifier) }
 }
 
 /** Opens an anime page and sends the tapped poster along. */
@@ -157,7 +158,7 @@ fun App(activity: MainActivity) {
                 if (route.name != "watch" && !WindowInsets.isImeVisible) Bar(nav)
             }
             // Keeps the clock and battery readable while content scrolls beneath them.
-            if (route.name != "watch") Box(Modifier.fillMaxWidth().windowInsetsTopHeight(topEdge).background(c.tray.copy(alpha = .93f)))
+            if (route.name != "watch") Box(Modifier.fillMaxWidth().windowInsetsTopHeight(topEdge).background(c.tray))
             Notices(Modifier.align(Alignment.BottomCenter))
         }
         gate.asking?.let { GuestAsk(it, gate) }

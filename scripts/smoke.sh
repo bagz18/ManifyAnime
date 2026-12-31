@@ -20,7 +20,10 @@ tap() {
 adb shell am start -W -n $pkg/.MainActivity | grep -E 'Status|TotalTime'
 # Second cold start, photographed while the splash screen shows
 adb shell am force-stop $pkg; sleep 2; adb shell "am start -n $pkg/.MainActivity >/dev/null; sleep 0.35; screencap -p /sdcard/splash.png"; adb pull /sdcard/splash.png out/release-0splash.png >/dev/null 2>&1
-look 1home 14
+# The page must fill itself from the real server, even if the network is slow to come up
+for i in 1 2 3 4 5 6 7 8 9 10; do sleep 5; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell grep -c 'Baru rilis' /sdcard/ui.xml | grep -q '^0' || break; done
+adb shell grep -q 'Baru rilis' /sdcard/ui.xml || { echo 'the home screen never loaded'; bad=1; }
+look 1home 5
 tap Jadwal; look 2schedule 5
 tap Jelajah; look 3search 5
 tap Profil; look 4profile 4

@@ -108,6 +108,9 @@ fun PlayerScreen(arg: String, activity: MainActivity) {
     val go: (Watch) -> Unit = { w -> gate.ask(w) { p.open(it) } }
     LaunchedEffect(p.over) { p.over?.let { core.say(it); nav.back() } }
 
+    val wakes by core.wakes.collectAsState()
+    LaunchedEffect(wakes) { if (p.lost && p.phase is Phase.Failed) p.retry() }
+
     // Full screen follows the button, or the phone being turned.
     val config = LocalConfiguration.current
     val phone = config.smallestScreenWidthDp < 600

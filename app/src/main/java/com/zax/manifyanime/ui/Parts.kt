@@ -53,6 +53,7 @@ import coil3.compose.AsyncImage
 import com.zax.manifyanime.Manify
 import com.zax.manifyanime.data.Backdrop
 import com.zax.manifyanime.data.Load
+import com.zax.manifyanime.data.OFFLINE
 import org.json.JSONObject
 
 @Composable
@@ -144,6 +145,27 @@ fun Trouble(text: String, modifier: Modifier = Modifier, retry: () -> Unit) {
         Row(Modifier.padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f), style = Type.note)
             Text("Coba lagi", Modifier.press(action = retry).padding(14.dp), style = Type.strong, color = c.link)
+        }
+    }
+}
+
+/** Shown when a page has nothing to show at all. Says what happens next and where to go meanwhile. */
+@Composable
+fun Unreachable(error: String, retry: () -> Unit) {
+    val nav = LocalNav.current; val store = Manify.core.store
+    val saved by store.saved.collectAsState(); val history by store.history.collectAsState()
+    Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
+        BrandTile(Ribbon.Cobalt, Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Glyph(Icons.Offline, 34.dp)
+                Text(if (error == OFFLINE) "Belum tersambung" else "Belum bisa dibuka", Modifier.padding(top = 34.dp), style = Type.title)
+                Text(if (error == OFFLINE) "Periksa internetmu. Halaman ini terisi sendiri begitu tersambung lagi." else error, Modifier.padding(top = 10.dp, bottom = 18.dp))
+                Action("Coba sekarang", Modifier.fillMaxWidth(), Icons.Replay, Color.White, c.deep, onClick = retry)
+            }
+        }
+        Bento(Trays.links) {
+            Tile(onClick = { nav.tab("library") }) { Corner(Icons.Shelf, "${saved.size} anime disimpan") }
+            Tile(onClick = { nav.tab("library") }) { Corner(Icons.Replay, "${history.size} episode di riwayat") }
         }
     }
 }
