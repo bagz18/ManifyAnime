@@ -91,6 +91,8 @@ class FakeTransport(private val context: Context) : Transport {
         opened += "$anime:$episode"
         posted += "streams" to json("anime_id" to anime, "episode_id" to episode)
         val video = "https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4"
+        // The watch party episode is a segmented stream, so both kinds of source are played.
+        if (episode == 8_240_005) return listOf(Stream("https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8", "Otomatis", "hls", emptyMap()))
         // The first address is dead on purpose: playback must move on by itself.
         return listOf(Stream("https://storage.googleapis.com/exoplayer-test-media-0/missing.mp4", "1080p", "mp4", emptyMap()), Stream(video, "720p", "mp4", mapOf("Referer" to "https://example.com/")), Stream("$video?b", "360p", "mp4", emptyMap()))
     }
