@@ -114,7 +114,7 @@ fun Modifier.cover(ratio: Float) = layout { item, limits ->
 /** One line that shrinks before it is ever cut off. */
 @Composable
 fun OneLine(text: String, modifier: Modifier = Modifier, style: TextStyle = Type.small, color: Color = Color.Unspecified, least: Float = .72f) =
-    Text(text, modifier, color, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(style.fontSize * least, style.fontSize, .5.sp))
+    Text(text, modifier, color, style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(style.fontSize * least, style.fontSize, style.fontSize * ((1 - least) / 8.01f)))
 
 /** A name as large as its space allows, with the longest word deciding, so words are never split. */
 @Composable

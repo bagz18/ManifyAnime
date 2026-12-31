@@ -197,12 +197,12 @@ private fun Bar(nav: Nav) {
             val ink by animateColorAsState(if (on) Color.White else c.mute, tween(180), label = "tab ink")
             val share by animateFloatAsState(if (on) 2.15f else 1f, tween(220), label = "tab width")
             Row(
-                Modifier.weight(share).fillMaxHeight().press(label) { if (!on || nav.stack.size > 1) nav.tab(id) }.background(fill)
+                Modifier.weight(share).fillMaxHeight().press(label) { if (!on || nav.stack.size > 1) nav.tab(id) }.background(fill).padding(horizontal = 6.dp)
                     .semantics(mergeDescendants = true) { role = Role.Tab; selected = on }, Arrangement.Center, Alignment.CenterVertically,
             ) {
                 Icon(icon, if (on) null else label, Modifier.size(23.dp), ink)
                 AnimatedVisibility(on, enter = fadeIn(tween(160, 80)), exit = fadeOut(tween(40))) {
-                    OneLine(label, Modifier.padding(start = 8.dp, end = 8.dp), Type.strong, ink)
+                    OneLine(label, Modifier.padding(start = 8.dp), Type.strong, ink)
                 }
             }
         }
