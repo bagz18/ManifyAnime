@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -85,6 +86,17 @@ val windowWidth: Dp
     @Composable get() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
 val windowHeight: Dp
     @Composable get() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+
+/** Status bar, or the camera cut-out where that reaches lower. */
+val topEdge: WindowInsets
+    @Composable get() = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
+
+/** Lets a sideways row run to the screen edge although its page is padded. */
+fun Modifier.bleed(start: Boolean = true) = layout { item, limits ->
+    val edge = Edge.roundToPx(); val left = if (start) edge else 0
+    val placed = item.measure(limits.copy(minWidth = limits.maxWidth + left + edge, maxWidth = limits.maxWidth + left + edge))
+    layout(placed.width - left - edge, placed.height) { placed.place(-left, 0) }
+}
 
 /** Phones get one tray across; tablets and landscape get two side by side. */
 val traysAcross: Int

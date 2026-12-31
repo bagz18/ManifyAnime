@@ -55,7 +55,7 @@ val c: Palette
 private fun face(file: Int, weight: Int) = Font(file, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
 private val Sofia = FontFamily(face(R.font.sofia, 450), face(R.font.sofia, 650))
 private val Tall = FontFamily(face(R.font.sofia_condensed, 750), face(R.font.sofia_condensed, 850))
-private val snug = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
+private val snug = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 /** Reading text is Sofia Sans. Names and numbers use its extra condensed cut, so long titles fit small compartments. */
 object Type {

@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -150,7 +152,7 @@ fun PlayerScreen(arg: String, activity: MainActivity) {
     var menu by remember { mutableStateOf("") }
     val alone = full || floating
     Column(Modifier.fillMaxSize().background(if (alone) Color.Black else c.tray)) {
-        if (!alone) Spacer(Modifier.fillMaxWidth().background(Color.Black).statusBarsPadding())
+        if (!alone) Spacer(Modifier.fillMaxWidth().background(Color.Black).windowInsetsPadding(topEdge))
         Box(if (alone) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().background(Color.Black).heightIn(max = windowHeight * .6f).wrapContentWidth().aspectRatio(16f / 9f)) {
             Stage(p, activity, full, floating, next, previous, go, { fill(!full) }, { if (full) fill(false) else nav.back() }, { menu = it })
             if (full) SidePanel(menu, { menu = "" }) { Options(menu, p) { menu = "" } }
@@ -190,7 +192,7 @@ private fun Stage(
         jump = Jump(if (old != null && old.left == left) old.seconds + abs(seconds) else abs(seconds), left, (old?.turn ?: 0) + 1)
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(Color.Black).onGloballyPositioned { val r = it.boundsInWindow(); (activity as MainActivity).frame = android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt()) }) {
         AndroidView(
             factory = { PlayerView(it).apply { useController = false; setShutterBackgroundColor(android.graphics.Color.BLACK); setEnableComposeSurfaceSyncWorkaround(true); player = p.player } },
             modifier = Modifier.fillMaxSize(), onRelease = { it.player = null },
@@ -478,7 +480,7 @@ private fun Below(p: Playback, detail: Detail?, next: Watch?, go: (Watch) -> Uni
         if (list.size > 1 && !p.inParty) item("strip") {
             val at = list.indexOfFirst { it.id == item.episode }; val row = rememberLazyListState((at - 2).coerceAtLeast(0))
             LaunchedEffect(at) { if (at >= 0) row.animateScrollToItem((at - 2).coerceAtLeast(0)) }
-            LazyRow(Modifier.padding(top = Gap), row, horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            LazyRow(Modifier.padding(top = Gap).bleed(), row, PaddingValues(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(Gap)) {
                 items(list, { it.id }) { e ->
                     val now = e.id == item.episode; val done = e.id in watched
                     Box(Modifier.size(64.dp).press("Putar") { if (!now) go(detail!!.watch(e)) }.background(if (now) c.azure else if (done) c.done else c.tile).semantics { contentDescription = "Episode ${e.number}" }, Alignment.Center) {

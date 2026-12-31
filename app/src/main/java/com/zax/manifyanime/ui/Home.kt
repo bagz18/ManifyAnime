@@ -11,6 +11,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -66,7 +67,7 @@ fun HomeScreen() {
                 }
                 if (going.size > 2) item("going") {
                     Section("Lanjut nonton", link = "Riwayat") { nav.tab("library") }
-                    Bento(Trays.links) { going.drop(1).take(2).forEach { w -> StripTile(w.title, w.poster, unit = "Episode ${w.number}", progress = w.fraction) { gate.play(w) } } }
+                    Bento(Trays.links) { going.drop(1).take(2).forEach { w -> StripTile(w.title, w.poster, unit = "Episode ${number(w.number)}", progress = w.fraction) { gate.play(w) } } }
                 }
                 trays("Baru rilis", home.latest, across, 3, "Semua", { nav.tab("search") }) { a, big ->
                     if (big) PosterTile(a, "new", note = "Episode ${number(a.latest)}", big = true)
@@ -77,7 +78,7 @@ fun HomeScreen() {
                 item("people") { Section("Obrolan dan peringkat"); People() }
                 if (home.completed.isNotEmpty()) item("done") {
                     Section("Tamat, siap maraton")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                    LazyRow(Modifier.bleed(), contentPadding = PaddingValues(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(Gap)) {
                         items(home.completed, { it.id }) { a -> PosterTile(a, "done", Modifier.size(150.dp, 244.dp), episodes(a)) }
                     }
                 }
@@ -92,7 +93,7 @@ private fun HomeTop(offline: Boolean) {
     val signed by core.session.signed.collectAsState()
     val me by core.me.collectAsState()
     if (signed) load("auth/me", 300_000).body?.optJSONObject("data")?.let { u -> LaunchedEffect(u) { core.me.value = u } }
-    Row(Modifier.statusBarsPadding().padding(top = 12.dp, bottom = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.windowInsetsPadding(topEdge).padding(top = 12.dp, bottom = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.logo), null, Modifier.height(32.dp).aspectRatio(432f / 304f))
         Spacer(Modifier.width(11.dp))
         Text("Manify", Modifier.weight(1f).semantics { heading() }, style = Type.title.copy(fontSize = 36.sp))
@@ -230,7 +231,7 @@ fun BoxScope.Corner(icon: ImageVector, text: String) {
 @Composable
 fun BoxScope.Figure(value: String, unit: String) {
     Text(value, Modifier.align(Alignment.TopStart).padding(start = 12.dp, end = 4.dp, top = 13.dp), style = Type.head.copy(fontSize = if (value.length > 4) 25.sp else 30.sp), maxLines = 1, softWrap = false)
-    Text(unit, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 4.dp, bottom = 12.dp), style = Type.small, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    Text(unit, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 4.dp, bottom = 12.dp), style = Type.small, color = LocalContentColor.current.copy(alpha = .74f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -278,7 +279,7 @@ fun GenreWall(modifier: Modifier = Modifier, everything: Boolean = false, pick: 
     Tile(modifier.fillMaxWidth()) {
         FlowRow(Modifier.padding(10.dp)) {
             names.forEachIndexed { i, g ->
-                val loud = i % 5 == 1 && g !in adult
+                val loud = i % 5 == 1 && i < 12
                 Text(
                     g, Modifier.align(Alignment.CenterVertically).press("Cari genre $g") { pick(g) }.heightIn(min = 44.dp).wrapContentHeight().padding(horizontal = 8.dp),
                     style = if (loud) Type.title.copy(fontSize = 38.sp) else Type.head.copy(fontSize = 27.sp),

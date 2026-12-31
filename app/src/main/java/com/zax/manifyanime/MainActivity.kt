@@ -5,6 +5,7 @@ import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
@@ -33,9 +34,16 @@ class MainActivity : ComponentActivity() {
         set(value) {
             if (field == value) return
             field = value
-            if (Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(shape().setAutoEnterEnabled(value).build()) }
+            describe()
         }
-    private fun shape() = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+    /** Where the picture is on screen, so the floating window grows out of it. */
+    var frame: Rect? = null
+        set(value) {
+            if (field == value || floating.value) return
+            field = value; describe()
+        }
+    private fun describe() { if (Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(shape().setAutoEnterEnabled(canFloat).build()) } }
+    private fun shape() = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).setSourceRectHint(frame)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

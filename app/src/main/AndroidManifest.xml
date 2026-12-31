@@ -3,6 +3,7 @@
     <application
         android:name=".Manify"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/transfer"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="Manify Anime"

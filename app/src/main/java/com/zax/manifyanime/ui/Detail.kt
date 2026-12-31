@@ -70,7 +70,7 @@ fun DetailScreen(id: Int, hero: String) {
 
     LazyColumn(Modifier.fillMaxSize().imePadding(), state, PaddingValues(start = Edge, end = Edge, bottom = 24.dp)) {
         item("head") {
-            Column(Modifier.statusBarsPadding().padding(top = 10.dp)) {
+            Column(Modifier.windowInsetsPadding(topEdge).padding(top = 10.dp)) {
                 IconAction(Icons.Back, "Kembali", color = c.tile) { nav.back() }
                 if (anime != null) {
                     Text(anime.title, Modifier.padding(top = 14.dp).semantics { heading() }, style = Type.title.copy(fontSize = if (anime.title.length < 34) 42.sp else 34.sp), maxLines = 5, overflow = TextOverflow.Ellipsis)
@@ -113,7 +113,7 @@ fun DetailScreen(id: Int, hero: String) {
         val similar = detail?.similar.orEmpty()
         if (similar.isNotEmpty()) item("similar") {
             Section("Mirip dengan ini")
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(Gap)) { items(similar, { it.id }) { a -> PosterTile(a, "like$id", Modifier.size(150.dp, 244.dp), episodes(a)) } }
+            LazyRow(Modifier.bleed(), contentPadding = PaddingValues(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(Gap)) { items(similar, { it.id }) { a -> PosterTile(a, "like$id", Modifier.size(150.dp, 244.dp), episodes(a)) } }
         }
     }
     held?.let { e -> EpisodeSheet(e, list, watched, { held = null }) { gate.play(detail!!.watch(e)) } }
@@ -185,7 +185,7 @@ private fun Ranges(list: List<Episode>, part: Int, choose: (Int) -> Unit, jump: 
         Field(text, { v -> text = v.filter { it.isDigit() }.take(5) }, "Nomor", Modifier.width(104.dp), ime = ImeAction.Go, keyboard = KeyboardType.Number) {
             text.toIntOrNull()?.let(jump); text = ""; keyboard?.hide()
         }
-        LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyRow(Modifier.weight(1f).bleed(start = false), row, PaddingValues(end = Edge), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             itemsIndexed(parts) { i, label ->
                 val on = i == part
                 Box(Modifier.press { choose(i) }.background(if (on) c.azure else c.tile).heightIn(min = 54.dp).padding(horizontal = 16.dp), Alignment.Center) { Text(label, style = Type.strong, color = if (on) Color.White else c.ink) }

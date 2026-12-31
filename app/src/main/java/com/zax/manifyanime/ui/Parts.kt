@@ -59,7 +59,7 @@ import org.json.JSONObject
 fun Section(title: String, modifier: Modifier = Modifier, link: String = "", action: () -> Unit = {}) {
     Row(modifier.fillMaxWidth().padding(top = 28.dp, bottom = 6.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f).semantics { heading() }, style = Type.head)
-        if (link.isNotEmpty()) Text(link, Modifier.press(action = action).padding(horizontal = 12.dp, vertical = 14.dp), style = Type.strong, color = c.link)
+        if (link.isNotEmpty()) Text(link, Modifier.offset(x = 12.dp).press(action = action).padding(horizontal = 12.dp, vertical = 14.dp), style = Type.strong, color = c.link)
     }
 }
 
@@ -197,7 +197,7 @@ fun Refreshable(busy: Boolean, refresh: () -> Unit, content: @Composable BoxScop
         isRefreshing = pulled && busy, onRefresh = { pulled = true; refresh() }, modifier = Modifier.fillMaxSize(), state = state, content = content,
         indicator = {
             PullToRefreshDefaults.Indicator(
-                state = state, isRefreshing = pulled && busy, modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(), containerColor = c.tile, color = c.link,
+                state = state, isRefreshing = pulled && busy, modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(topEdge), containerColor = c.tile, color = c.link,
             )
         },
     )

@@ -43,7 +43,7 @@ fun ProfileScreen() {
     val core = Manify.core; val nav = LocalNav.current; val context = LocalContext.current
     val signed by core.session.signed.collectAsState()
     val theme by core.store.theme.collectAsState(); val auto by core.store.autoplay.collectAsState(); val motion by core.store.motion.collectAsState()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = Edge, end = Edge, top = 16.dp, bottom = 24.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(topEdge).padding(start = Edge, end = Edge, top = 16.dp, bottom = 24.dp)) {
         Text("Profil", Modifier.padding(bottom = 16.dp).semantics { heading() }, style = Type.title)
         if (signed) Member() else Visitor()
 

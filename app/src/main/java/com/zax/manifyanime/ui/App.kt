@@ -157,7 +157,7 @@ fun App(activity: MainActivity) {
                 if (route.name != "watch" && !WindowInsets.isImeVisible) Bar(nav)
             }
             // Keeps the clock and battery readable while content scrolls beneath them.
-            if (route.name != "watch") Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(c.tray.copy(alpha = .93f)))
+            if (route.name != "watch") Box(Modifier.fillMaxWidth().windowInsetsTopHeight(topEdge).background(c.tray.copy(alpha = .93f)))
             Notices(Modifier.align(Alignment.BottomCenter))
         }
         gate.asking?.let { GuestAsk(it, gate) }
@@ -239,7 +239,7 @@ private fun GuestAsk(item: Watch, gate: Gate) {
 @Composable
 fun Top(title: String, modifier: Modifier = Modifier, action: @Composable RowScope.() -> Unit = {}) {
     val nav = LocalNav.current
-    Row(modifier.fillMaxWidth().statusBarsPadding().padding(top = 10.dp, bottom = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().windowInsetsPadding(topEdge).padding(top = 10.dp, bottom = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         IconAction(Icons.Back, "Kembali", color = c.tile) { nav.back() }
         Text(title, Modifier.weight(1f).semantics { heading() }, style = Type.head, maxLines = 1, overflow = TextOverflow.Ellipsis)
         action()

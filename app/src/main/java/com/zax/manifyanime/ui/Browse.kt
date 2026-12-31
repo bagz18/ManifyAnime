@@ -83,7 +83,7 @@ fun SearchScreen(start: String) {
         verticalArrangement = Arrangement.spacedBy(Gap), horizontalArrangement = Arrangement.spacedBy(Gap),
     ) {
         item("head", wholeRow) {
-            Column(Modifier.statusBarsPadding().padding(top = 12.dp), Arrangement.spacedBy(Gap)) {
+            Column(Modifier.windowInsetsPadding(topEdge).padding(top = 12.dp), Arrangement.spacedBy(Gap)) {
                 Row(Modifier.heightIn(min = 48.dp).padding(bottom = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     if (nav.stack.size > 1) IconAction(Icons.Back, "Kembali", color = c.tile) { nav.back() }
                     Text(genre.ifEmpty { "Jelajah" }, Modifier.weight(1f).semantics { heading() }, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -115,7 +115,7 @@ fun SearchScreen(start: String) {
 private fun WideResult(a: Anime) {
     val open = rememberOpen("find"); val hue = hue(a.poster, a.title)
     Tile(Modifier.fillMaxWidth(), hue.slab, Color.White, "Buka ${a.title}", { open(a) }) {
-        Column(Modifier.heightIn(min = 156.dp).padding(start = 124.dp, end = 14.dp, top = 15.dp, bottom = 14.dp)) {
+        Column(Modifier.heightIn(min = 156.dp).padding(start = 124.dp, end = 14.dp, top = 15.dp, bottom = 14.dp), Arrangement.Center) {
             Text(a.title, style = Type.head, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (a.genres.isNotEmpty()) Text(a.genres.take(3).joinToString(", "), Modifier.padding(top = 8.dp), style = Type.note, maxLines = 2)
             Text(listOf(a.score?.let { "Skor $it" }.orEmpty(), episodes(a)).filter { it.isNotEmpty() }.joinToString("   "), Modifier.padding(top = 8.dp), style = Type.small, color = hue.tint, maxLines = 1)
@@ -138,7 +138,7 @@ fun ScheduleScreen() {
     Refreshable(page.busy && data != null, { core.refresh("schedule", 0, true) }) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
             item("head") {
-                Column(Modifier.statusBarsPadding().padding(top = 16.dp, bottom = 6.dp)) {
+                Column(Modifier.windowInsetsPadding(topEdge).padding(top = 16.dp, bottom = 6.dp)) {
                     Text("Jadwal", Modifier.semantics { heading() }, style = Type.title)
                     Note("Perkiraan subtitle Indonesia tersedia, WIB", Modifier.padding(top = 7.dp, bottom = 16.dp))
                     // The taller the column, the more releases that day.
@@ -183,7 +183,7 @@ private fun Airing(a: Anime, today: Boolean) {
     val open = rememberOpen("air"); val hue = hue(a.poster, a.title)
     Box {
         Tile(Modifier.fillMaxWidth().padding(start = 86.dp), hue.slab, Color.White, "Buka ${a.title}", { open(a) }) {
-            Column(Modifier.heightIn(min = 112.dp).padding(start = 92.dp, end = 12.dp, top = 13.dp, bottom = 12.dp), Arrangement.spacedBy(9.dp)) {
+            Column(Modifier.heightIn(min = 112.dp).padding(start = 92.dp, end = 12.dp, top = 13.dp, bottom = 12.dp), Arrangement.spacedBy(9.dp, Alignment.CenterVertically)) {
                 Text(a.title, style = Type.item, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 val note = listOf(if (a.nextEpisode > 0) "Episode ${number(a.nextEpisode)}" else "", if (today) away(a.airsAt) else "").filter { it.isNotEmpty() }.joinToString(", ")
                 if (note.isNotEmpty()) Text(note, style = Type.small, color = hue.tint)
@@ -208,7 +208,7 @@ fun LibraryScreen() {
         verticalArrangement = Arrangement.spacedBy(Gap), horizontalArrangement = Arrangement.spacedBy(Gap),
     ) {
         item("head", wholeRow) {
-            Column(Modifier.statusBarsPadding().padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.windowInsetsPadding(topEdge).padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
                 Text("Koleksi", Modifier.semantics { heading() }, style = Type.title)
                 Choices(listOf("saved" to "Disimpan ${saved.size}", "history" to "Riwayat ${history.size}"), part) { part = it }
             }
