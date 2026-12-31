@@ -1,0 +1,98 @@
+package com.zax.manifyanime
+
+import android.annotation.SuppressLint
+import android.app.PictureInPictureParams
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import android.util.Rational
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import com.zax.manifyanime.ui.App
+import com.zax.manifyanime.ui.ManifyTheme
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+
+class MainActivity : ComponentActivity() {
+    /** True while the app is shrunk to a floating video. */
+    val floating = mutableStateOf(false)
+    /** Set by the player while a video is running, so leaving the app shrinks it instead of stopping it. */
+    var canFloat = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(shape().setAutoEnterEnabled(value).build()) }
+        }
+    private fun shape() = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        enableEdgeToEdge()
+        val core = Manify.core
+        setContent {
+            val theme by core.store.theme.collectAsState()
+            val night = theme == "dark" || theme == "system" && isSystemInDarkTheme()
+            LaunchedEffect(night) {
+                val bars = if (night) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(bars, bars)
+            }
+            ManifyTheme(theme) { App(this) }
+        }
+        if (state == null) core.callback(intent.data)
+        importWebVersion()
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        Manify.core.callback(intent.data)
+    }
+    override fun onStart() { super.onStart(); Manify.core.awake() }
+
+    fun float() { if (canFloat) runCatching { enterPictureInPictureMode(shape().build()) } }
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < 31) float()
+    }
+    override fun onPictureInPictureModeChanged(on: Boolean, config: Configuration) {
+        super.onPictureInPictureModeChanged(on, config)
+        floating.value = on
+    }
+
+    /** Version 0.1 was a web page. Reads its saved list once, with the network blocked, then never again. */
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun importWebVersion() {
+        val store = Manify.core.store
+        if (store.migrated) return
+        val info = packageManager.getPackageInfo(packageName, 0)
+        if (info.firstInstallTime == info.lastUpdateTime) { store.migrated = true; return }
+        runCatching {
+            val old = WebView(this)
+            old.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; blockNetworkLoads = true; allowContentAccess = false; allowFileAccess = false }
+            old.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    view.evaluateJavascript("JSON.stringify([localStorage.bookmarks,localStorage.watched,localStorage.night])") { raw ->
+                        runCatching {
+                            val a = JSONArray(JSONTokener(raw).nextValue().toString())
+                            fun part(i: Int) = if (a.isNull(i)) null else JSONObject(a.getString(i))
+                            store.import(part(0), part(1), if (a.isNull(2)) null else a.getString(2) == "true")
+                        }
+                        old.destroy()
+                    }
+                }
+            }
+            old.loadDataWithBaseURL("https://appassets.androidplatform.net/index.html", "<html></html>", "text/html", "UTF-8", null)
+        }
+    }
+}

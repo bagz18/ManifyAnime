@@ -1,0 +1,84 @@
+package com.zax.manifyanime
+
+import android.content.Context
+import com.zax.manifyanime.data.*
+import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Collections
+
+/** Stands in for the server: real catalogue data from a capture, invented people, and nothing is ever sent out. */
+class FakeTransport(private val context: Context) : Transport {
+    val posted: MutableList<Pair<String, JSONObject>> = Collections.synchronizedList(mutableListOf())
+    var keys = 4
+    private val files = HashMap<String, JSONObject>()
+    private fun asset(name: String) = JSONObject(files.getOrPut(name) { JSONObject(context.assets.open("$name.json").bufferedReader().readText()) }.toString())
+    private fun ok(vararg f: Pair<String, Any?>) = json("success" to true, *f)
+    private fun list(vararg o: JSONObject) = JSONArray().apply { o.forEach { put(it) } }
+
+    private val people = listOf("Arga", "Sekar", "Dimas", "Nara", "Raka")
+    private fun message(id: Int, who: Int, text: String, at: String, reply: String? = null) = json(
+        "id" to id, "user_id" to who, "username" to people[who - 1].lowercase(), "display_name" to people[who - 1], "text" to text, "created_at" to at,
+        "reply_to_text" to reply, "reply_to_username" to reply?.let { "Dimas" }, "is_system" to 0, "level" to 10 + who,
+    )
+
+    private fun detail(id: Int): JSONObject {
+        val base = asset("detail").getJSONObject("data")
+        val pool = listOf("home", "catalog", "schedule").map { asset(it).get("data") }.flatMap { d -> if (d is JSONArray) (0 until d.length()).map { d.getJSONObject(it) } else (d as JSONObject).keys().asSequence().flatMap { k -> d.rows(k) }.toList() }
+        val known = pool.firstOrNull { it.optInt("anime_id", it.optInt("id")) == id }
+        if (id != base.getInt("id") && known != null) {
+            val a = Anime.of(known)
+            base.put("id", id).put("title", a.title).put("title_alt", "").put("poster_url", known.getString("poster_url")).put("score", known.str("score")).put("type", a.type.ifEmpty { "TV" })
+                .put("status", a.status.ifEmpty { "Sedang Tayang" }).put("episode_total", a.episodes.coerceAtLeast(a.latest)).put("genres", known.optJSONArray("genres") ?: JSONArray())
+            if (a.synopsis.isNotEmpty()) base.put("synopsis", a.synopsis)
+        }
+        val total = base.optInt("episode_total").coerceIn(1, 1300)
+        base.put("episodes", JSONArray().apply { for (n in 1..total) put(json("episode_id" to id * 10_000 + n, "episode_number" to n, "title" to "Episode $n", "release_date" to "2025-01-01")) })
+        return ok("data" to base)
+    }
+
+    override suspend fun call(route: String, body: JSONObject?, method: String): JSONObject {
+        delay(40)
+        val path = route.substringBefore('?')
+        if (body != null) posted += path to JSONObject(body.toString())
+        return when {
+            path == "home" || path == "schedule" || path == "genres" -> asset(path)
+            path == "catalog" -> {
+                val q = Regex("[?&]q=([^&]*)").find(route)?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it, "UTF-8") }.orEmpty()
+                val rows = asset("catalog").rows().filter { it.getString("title").contains(q, true) }
+                ok("data" to JSONArray(rows), "pagination" to json("current_page" to 1, "total_pages" to 1, "total_items" to rows.size))
+            }
+            path.endsWith("/comments") && body == null -> ok("data" to list(
+                json("id" to 1, "display_name" to "Sekar", "content" to "Animasinya makin rapi di episode ini.", "likes" to 12, "liked_by_me" to true, "created_at" to "2026-12-31 08:10:00",
+                    "is_premium" to true, "comment_bg" to MOVING, "comment_bg_pos" to "50% 40%"),
+                // Someone whose Plus has ended: the banner is still on file but must not be shown.
+                json("id" to 3, "display_name" to "Arga", "content" to "Lagu penutupnya pas banget.", "likes" to 3, "created_at" to "2026-12-31 07:00:00", "is_premium" to false, "comment_bg" to MOVING),
+                json("id" to 2, "display_name" to "Dimas", "content" to "Ternyata dia selamat.", "is_spoiler" to true, "likes" to 0, "created_at" to "2026-12-31 05:00:00"),
+            ))
+            path.startsWith("anime/") && body == null -> detail(path.removePrefix("anime/").toInt())
+            path == "chat/messages" && body == null -> json("success" to true, "online_count" to 3, "messages" to list(
+                message(1, 3, "Siapa yang mau nobar One Piece malam ini?", "2026-12-31 09:01:00"), message(2, 2, "Aku ikut, kirim kodenya ya", "2026-12-31 09:03:00"),
+                message(3, 5, "Gas, aku bawa camilan", "2026-12-31 09:04:00", "Siapa yang mau nobar One Piece malam ini?"), message(4, 4, "Episode terbaru Frieren bikin diam sebentar", "2026-12-31 10:20:00"), message(5, 4, "Musiknya juga juara", "2026-12-31 10:21:00").put("is_premium", true).put("comment_bg", MOVING),
+            ))
+            path == "leaderboard" -> ok("data" to JSONArray().apply { people.forEachIndexed { i, n -> put(json("rank" to i + 1, "user_id" to i + 1, "username" to n, "level" to 31 - i * 4, "score_label" to if ("donor" in route) "${9 - i}x Plus" else "Level ${31 - i * 4}")) } })
+            path == "watch-parties" && body == null -> ok("data" to list(json("party_code" to "KP-7XK2QD", "host_name" to "Dimas", "anime_id" to 824, "anime_title" to "One Piece", "poster_url" to "https://api-anime.zax.biz.id/keiplay/v1/storage/posters/one-piece-OreGjicNb0Fh.webp", "episode_id" to 8_240_005, "episode_number" to 5)))
+            path == "watch-parties" -> ok("party_code" to "KP-AB34CD")
+            path.startsWith("watch-parties/") && body == null -> ok("party" to json("episode_id" to 0, "playback_state" to "playing", "position_ms" to 0))
+            path == "guest/keys" -> ok("data" to json("remaining_keys" to keys))
+            path == "auth/me" -> ok("data" to json("id" to 5, "name" to "Raka", "username" to "raka", "email" to "raka@example.com", "level" to 14, "exp" to 2760, "total_anime_watched" to 37, "total_minutes_watched" to 12840, "birthday" to "2001-05-17", "is_premium" to true, "comment_bg" to MOVING, "role" to "user"))
+            path == "user/history" && body == null -> ok("data" to JSONArray())
+            body != null -> ok()
+            else -> throw Told("Tidak ada data uji untuk $route")
+        }
+    }
+
+    companion object { const val MOVING = "https://www.gstatic.com/webp/animated/1.webp" }
+
+    override suspend fun streams(anime: Int, episode: Int): List<Stream> {
+        delay(60)
+        posted += "streams" to json("anime_id" to anime, "episode_id" to episode)
+        val video = "https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4"
+        // The first address is dead on purpose: playback must move on by itself.
+        return listOf(Stream("https://storage.googleapis.com/exoplayer-test-media-0/missing.mp4", "1080p", "mp4", emptyMap()), Stream(video, "720p", "mp4", mapOf("Referer" to "https://example.com/")), Stream("$video?b", "360p", "mp4", emptyMap()))
+    }
+}

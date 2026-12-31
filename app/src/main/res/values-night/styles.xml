@@ -1,0 +1,6 @@
+<resources>
+    <color name="tray">#070B14</color>
+    <style name="Manify" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/start</item>
+    </style>
+</resources>

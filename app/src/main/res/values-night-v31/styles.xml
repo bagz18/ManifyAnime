@@ -1,0 +1,7 @@
+<resources>
+    <style name="Manify" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/tray</item>
+        <item name="android:windowSplashScreenBackground">@color/tray</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash</item>
+    </style>
+</resources>

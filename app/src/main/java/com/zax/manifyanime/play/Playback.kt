@@ -1,0 +1,248 @@
+package com.zax.manifyanime.play
+
+import android.content.Context
+import android.net.Uri
+import android.os.SystemClock
+import androidx.annotation.OptIn
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.zax.manifyanime.data.Core
+import com.zax.manifyanime.data.Detail
+import com.zax.manifyanime.data.Stream
+import com.zax.manifyanime.data.Told
+import com.zax.manifyanime.data.Watch
+import com.zax.manifyanime.data.finished
+import com.zax.manifyanime.data.json
+import com.zax.manifyanime.data.str
+import com.zax.manifyanime.data.told
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import kotlin.math.abs
+
+sealed interface Phase {
+    data object Loading : Phase
+    data object Ready : Phase
+    data object Ended : Phase
+    data class Failed(val text: String) : Phase
+}
+
+/** Works out the container when the address does not say. Null leaves the choice to the player. */
+fun mimeOf(url: String, format: String): String? {
+    val path = url.substringBefore('?').substringBefore('#').lowercase(); val hint = format.lowercase()
+    return when {
+        path.endsWith(".m3u8") || "m3u8" in hint || "hls" in hint -> MimeTypes.APPLICATION_M3U8
+        path.endsWith(".mpd") || "dash" in hint || "mpd" in hint -> MimeTypes.APPLICATION_MPD
+        else -> null
+    }
+}
+
+/** One viewing session: sources, progress, the next episode and watch-party sync. Lives as long as the player screen. */
+@OptIn(UnstableApi::class)
+@Stable
+class Playback(context: Context, private val core: Core, private val scope: CoroutineScope, first: Watch) : Player.Listener {
+    val player: ExoPlayer = ExoPlayer.Builder(context)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        .setHandleAudioBecomingNoisy(true).build()
+
+    var item by mutableStateOf(core.resume(first)); private set
+    var streams by mutableStateOf<List<Stream>>(emptyList()); private set
+    var active by mutableIntStateOf(0); private set
+    var phase by mutableStateOf<Phase>(Phase.Loading); private set
+    var playing by mutableStateOf(false); private set
+    /** Picture has stalled while data arrives. */
+    var waiting by mutableStateOf(true); private set
+    var position by mutableLongStateOf(item.seconds * 1000L); private set
+    var duration by mutableLongStateOf(item.length * 1000L); private set
+    var buffered by mutableLongStateOf(0L); private set
+    var speed by mutableFloatStateOf(1f); private set
+    /** Set once when the room has closed. */
+    var over by mutableStateOf<String?>(null); private set
+    var detail: Detail? = null
+
+    private var job: Job? = null
+    private var wants = first.playing
+    private var started = false
+    private var tried = 0
+    private var asHls = false
+    private var since = 0L
+    private var savedAt = -1; private var sentAt = -1
+    private var lastSave = 0L; private var lastSend = 0L
+    private var asleep = false; private var resumeLater = false
+    private var released = false
+
+    val inParty get() = item.party.isNotEmpty()
+    /** A guest in someone else's room: the host drives. */
+    val following get() = inParty && !item.host
+
+    init {
+        player.addListener(this)
+        open(item)
+        scope.launch { while (true) { tick(); delay(if (playing) 250 else 500) } }
+        scope.launch { while (true) { delay(4000); if (inParty && !asleep) follow() } }
+    }
+
+    fun open(next: Watch) {
+        save(true)
+        job?.cancel()
+        player.stop(); player.clearMediaItems()
+        item = next; streams = emptyList(); active = 0; tried = 0; started = false; waiting = true
+        savedAt = -1; sentAt = -1; buffered = 0
+        position = next.seconds * 1000L; duration = next.length * 1000L
+        phase = Phase.Loading
+        job = scope.launch {
+            val result = runCatching { core.net.streams(next.anime, next.episode) }
+            (result.exceptionOrNull() as? CancellationException)?.let { throw it }
+            result.onSuccess { found ->
+                streams = found
+                if (found.isEmpty()) phase = Phase.Failed("Video episode ini belum tersedia.")
+                else load(found.indexOfFirst { it.quality == core.store.quality }.coerceAtLeast(0), position)
+            }.onFailure { phase = Phase.Failed(it.told()) }
+        }
+    }
+
+    private fun load(index: Int, at: Long, hls: Boolean = false) {
+        val s = streams[index]
+        active = index; asHls = hls; waiting = true; phase = Phase.Loading; since = SystemClock.elapsedRealtime()
+        val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(12_000).setReadTimeoutMs(20_000)
+        s.headers.entries.firstOrNull { it.key.equals("user-agent", true) }?.let { http.setUserAgent(it.value) }
+        http.setDefaultRequestProperties(s.headers.filterKeys { !it.equals("user-agent", true) })
+        val media = MediaItem.Builder().setUri(Uri.parse(s.url)).setMimeType(if (hls) MimeTypes.APPLICATION_M3U8 else mimeOf(s.url, s.format)).build()
+        player.setMediaSource(DefaultMediaSourceFactory(http).createMediaSource(media), at.coerceAtLeast(0))
+        player.setPlaybackSpeed(speed)
+        player.playWhenReady = wants && !asleep
+        player.prepare()
+    }
+
+    /** Another source at the same moment, up to five before giving up. */
+    private fun failed() {
+        tried++
+        if (tried < minOf(streams.size, 5)) load((active + 1) % streams.size, position)
+        else { player.stop(); phase = Phase.Failed("Video tidak bisa dimuat. Periksa koneksi, atau pilih kualitas lain.") }
+    }
+    /** Addresses expire, so trying again asks the server for fresh ones. */
+    fun retry() = open(item.copy(seconds = (position / 1000).toInt(), length = (duration / 1000).toInt()))
+    fun choose(index: Int) { core.store.quality = streams[index].quality; tried = 0; load(index, position) }
+
+    fun toggle() { if (following) return; if (phase == Phase.Ended) { seek(0); play() } else if (player.playWhenReady) pause() else play() }
+    fun play() { wants = true; player.play(); tell("play") }
+    fun pause() { wants = false; player.pause(); save(true); tell("pause") }
+    fun seek(to: Long) {
+        if (following) return
+        val at = to.coerceIn(0, if (duration > 0) duration else Long.MAX_VALUE)
+        position = at
+        if (phase == Phase.Ended) phase = Phase.Ready
+        player.seekTo(at); tell("seek")
+    }
+    fun nudge(by: Long) = seek(position + by)
+    fun pace(value: Float) { if (!inParty) { speed = value; player.setPlaybackSpeed(value) } }
+    /** Double speed while a finger is held down. */
+    fun rush(on: Boolean) { if (!inParty) player.setPlaybackSpeed(if (on) 2f else speed) }
+
+    override fun onIsPlayingChanged(now: Boolean) { playing = now }
+    override fun onPlaybackStateChanged(state: Int) {
+        waiting = state == Player.STATE_BUFFERING
+        if (state == Player.STATE_READY) {
+            val fresh = phase == Phase.Loading
+            phase = Phase.Ready; started = true
+            if (fresh && item.host) tell(if (wants) "play" else "pause")
+        } else if (state == Player.STATE_ENDED && started) {
+            position = duration; save(true)
+            if (following) scope.launch { follow() } else phase = Phase.Ended
+        }
+    }
+    override fun onPlayerError(error: PlaybackException) {
+        val unreadable = error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED || error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+        if (unreadable && !asHls && streams.isNotEmpty()) load(active, position, true) else failed()
+    }
+
+    private fun tick() {
+        val now = SystemClock.elapsedRealtime()
+        if (phase == Phase.Ready) {
+            position = player.currentPosition
+            if (player.duration != C.TIME_UNSET) duration = player.duration
+            buffered = player.bufferedPosition
+            if (playing && now - lastSave > 10_000) { lastSave = now; val send = now - lastSend > 45_000; if (send) lastSend = now; save(send) }
+        } else if (phase == Phase.Loading && streams.isNotEmpty() && now - since > 25_000 && !asleep) failed()
+    }
+
+    private fun save(send: Boolean) {
+        if (!started) return
+        val at = (position / 1000).toInt(); val length = (duration / 1000).toInt()
+        if (at <= 0 || at == savedAt && (!send || at == sentAt)) return
+        savedAt = at; if (send) sentAt = at
+        core.record(item.copy(seconds = at, length = length), send)
+        val done = finished(at, length)
+        if (done && item.episode !in core.store.watched.value) core.store.mark(listOf(item.episode), true)
+        core.store.suggest(item.anime, if (done) detail?.beside(item.episode, 1) else null)
+    }
+
+    fun sleep() { asleep = true; resumeLater = player.playWhenReady; player.pause(); save(true) }
+    fun wake() {
+        if (!asleep) return
+        asleep = false
+        if (resumeLater && wants) player.play()
+        if (inParty) scope.launch { follow() }
+    }
+
+    // Watch party
+    fun host(code: String) { item = item.copy(party = code, host = true); tell(if (player.playWhenReady) "play" else "pause") }
+    fun part() {
+        val code = item.party; val host = item.host
+        if (code.isEmpty()) return
+        item = item.copy(party = "", host = false)
+        core.scope.launch { runCatching { core.net.call("watch-parties/$code/" + if (host) "disband" else "leave", JSONObject()) } }
+    }
+    private fun tell(action: String) {
+        if (!inParty || !item.host || released) return
+        val body = json("action" to action, "position_ms" to position, "duration_ms" to duration); val code = item.party
+        core.scope.launch { runCatching { core.net.call("watch-parties/$code/sync", body) } }
+    }
+    private suspend fun follow() {
+        val code = item.party
+        val reply = try { core.net.call("watch-parties/$code") } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            if (e is Told && e.message.orEmpty().contains("berakhir")) over = e.told()
+            return
+        }
+        val p = reply.optJSONObject("party") ?: return
+        if (code != item.party) return
+        if (p.str("playback_state") == "ended") { over = "Ruang sudah ditutup."; return }
+        val moved = p.optInt("episode_id")
+        if (moved > 0 && moved != item.episode) {
+            open(item.copy(episode = moved, number = p.optInt("episode_number"), seconds = p.optInt("position_ms") / 1000, length = 0, playing = p.str("playback_state") == "playing"))
+            return
+        }
+        if (following && phase == Phase.Ready) {
+            val target = p.optLong("position_ms")
+            if (abs(player.currentPosition - target) > 2400) player.seekTo(target)
+            wants = p.str("playback_state") == "playing"
+            if (player.playWhenReady != wants) player.playWhenReady = wants
+        }
+    }
+
+    fun release() {
+        save(true)
+        released = true
+        if (following) part()
+        job?.cancel()
+        player.removeListener(this); player.release()
+    }
+}

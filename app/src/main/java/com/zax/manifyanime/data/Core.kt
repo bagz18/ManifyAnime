@@ -1,0 +1,140 @@
+package com.zax.manifyanime.data
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+data class Load(val body: JSONObject? = null, val at: Long = 0, val busy: Boolean = false, val error: String? = null)
+
+/** Everything that outlives a screen. All state is touched on the main thread; blocking work is inside the transport. */
+class Core(app: Context, transport: Transport? = null) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val session = Session(app)
+    val store = Store(app)
+    val net: Transport = transport ?: Http(session)
+    val notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val me = MutableStateFlow<JSONObject?>(null)
+    /** Counts returns to the foreground, so visible screens can refresh what went stale. */
+    val wakes = MutableStateFlow(0)
+    /** What a tapped tile already knew, shown on the next screen while the full page loads. */
+    val seeds = HashMap<Int, Anime>()
+    private val pages = LinkedHashMap<String, MutableStateFlow<Load>>(32, .75f, true)
+    private var generation = 0
+    private val sending = Mutex()
+
+    init {
+        store.open(session.account)
+        scope.launch {
+            var was = session.signed.value
+            session.signed.collect { now ->
+                if (now == was) return@collect
+                was = now; generation++; me.value = null
+                pages.values.forEach { it.value = Load() }
+                store.open(session.account)
+                syncHistory()
+            }
+        }
+    }
+
+    fun say(text: String) { notices.tryEmit(text) }
+    fun awake() { wakes.value++; syncHistory() }
+
+    /** Shared response: in memory so going back is instant, optionally on disk so a cold start is too. */
+    fun page(route: String): MutableStateFlow<Load> {
+        pages[route]?.let { return it }
+        if (pages.size > 48) pages.entries.firstOrNull { it.value.subscriptionCount.value == 0 }?.key?.let { pages.remove(it) }
+        return MutableStateFlow(Load()).also { pages[route] = it }
+    }
+    fun refresh(route: String, maxAge: Long = 90_000, keep: Boolean = false) {
+        val flow = page(route); val born = generation
+        if (flow.value.busy || flow.value.body != null && System.currentTimeMillis() - flow.value.at < maxAge) return
+        flow.value = flow.value.copy(busy = true, error = null)
+        scope.launch {
+            if (keep && flow.value.body == null) {
+                val old = withContext(Dispatchers.IO) { store.cached(route) }
+                if (old != null && born == generation) flow.value = flow.value.copy(body = old)
+            }
+            val result = runCatching { net.call(route) }
+            (result.exceptionOrNull() as? CancellationException)?.let { throw it }
+            if (born != generation) return@launch
+            result.onSuccess { body ->
+                flow.value = Load(body, System.currentTimeMillis())
+                if (keep) withContext(Dispatchers.IO) { store.cache(route, body.toString()) }
+            }.onFailure { flow.value = flow.value.copy(busy = false, error = it.told()) }
+        }
+    }
+
+    /** Runs a request started by a tap and reports failure as a short notice. */
+    fun act(route: String, body: JSONObject? = null, method: String = if (body == null) "GET" else "POST", failed: () -> Unit = {}, done: (JSONObject) -> Unit) {
+        scope.launch {
+            runCatching { net.call(route, body, method) }.onSuccess(done).onFailure {
+                if (it is CancellationException) throw it
+                say(it.told()); failed()
+            }
+        }
+    }
+
+    fun callback(uri: Uri?) {
+        val payload = try { session.callback(uri) ?: return } catch (e: Told) { say(e.told()); return }
+        scope.launch {
+            runCatching {
+                val token = net.call("auth/exchange", payload).getString("token")
+                withContext(Dispatchers.IO) { session.remember(token) }
+            }.onSuccess { say("Berhasil masuk") }.onFailure { if (it is CancellationException) throw it; say(it.told()) }
+        }
+    }
+    fun logout() {
+        scope.launch { runCatching { net.call("auth/logout", JSONObject()) }; session.forget() }
+    }
+
+    fun record(item: Watch, upload: Boolean) {
+        if (item.seconds <= 0) return
+        val now = item.copy(updated = System.currentTimeMillis(), party = "", host = false)
+        store.record(now)
+        if (session.signed.value) {
+            store.queue(session.account, json("anime_id" to now.anime, "episode_id" to now.episode, "progress_seconds" to now.seconds, "duration_seconds" to now.length))
+            if (upload) flush()
+        }
+    }
+    /** Sends queued progress. Whatever fails stays queued for the next save or app start. */
+    private fun flush() {
+        if (!session.signed.value || !sending.tryLock()) return
+        scope.launch {
+            try {
+                val account = session.account
+                for (body in store.queued(account)) {
+                    if (account != session.account) break
+                    val result = runCatching { net.call("user/history", body) }
+                    (result.exceptionOrNull() as? CancellationException)?.let { throw it }
+                    if (result.isFailure) break
+                    store.sent(account, body)
+                }
+            } finally { sending.unlock() }
+        }
+    }
+    fun syncHistory() {
+        if (!session.signed.value) return
+        flush()
+        scope.launch {
+            val account = session.account
+            val reply = runCatching { net.call("user/history") }.getOrNull() ?: return@launch
+            if (account == session.account) store.keep(merge(store.history.value, reply.rows().map { Watch.of(it) }))
+        }
+    }
+
+    /** Picks up where the person stopped, unless the episode was already finished. */
+    fun resume(item: Watch): Watch {
+        if (item.party.isNotEmpty()) return item
+        val past = store.history.value.firstOrNull { it.episode == item.episode } ?: return item.copy(seconds = 0)
+        return item.copy(seconds = if (unfinished(past.seconds, past.length)) past.seconds else 0, length = past.length)
+    }
+}

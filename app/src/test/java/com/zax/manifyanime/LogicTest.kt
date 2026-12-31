@@ -1,0 +1,132 @@
+package com.zax.manifyanime
+
+import com.zax.manifyanime.data.*
+import com.zax.manifyanime.play.mimeOf
+import com.zax.manifyanime.ui.COLUMNS
+import com.zax.manifyanime.ui.Swatch
+import com.zax.manifyanime.ui.Trays
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import java.util.Random
+
+class LogicTest {
+    @Test fun everyTrayFillsItsBoxExactly() = Trays.all.forEach { (name, cells) ->
+        val height = cells.maxOf { it.y + it.h }
+        val used = Array(height) { IntArray(COLUMNS) }
+        cells.forEach { t -> for (y in t.y until t.y + t.h) for (x in t.x until t.x + t.w) used[y][x]++ }
+        used.forEachIndexed { y, row -> row.forEachIndexed { x, n -> assertEquals("$name at column $x, row $y", 1, n) } }
+    }
+
+    @Test fun scoresInEveryServerFormat() {
+        assertEquals(8.67, score("8.67")!!, 0.0)
+        assertEquals(8.23, score("8.23 / 10.00")!!, 0.0)
+        assertNull(score("")); assertNull(score("0")); assertNull(score("N/A"))
+    }
+
+    @Test fun timesInEveryServerFormat() {
+        // The same moment as the server reports it in two places.
+        assertEquals(1798649011000, time("2026-12-30 16:43:31"))
+        assertEquals(1798649011000, time(1798649011))
+        assertEquals(1798649011000, time(1798649011000))
+        assertEquals(1798649011000, time("2026-12-30T16:43:31Z"))
+        assertEquals(0, time(null)); assertEquals(0, time("")); assertEquals(0, time("kemarin"))
+    }
+
+    @Test fun relativeTimes() {
+        val now = 1_800_000_000_000
+        assertEquals("", away(0, now)); assertEquals("1 menit lagi", away(now + 20_000, now)); assertEquals("59 menit lagi", away(now + 59 * 60_000, now))
+        assertEquals("3 jam lagi", away(now + 200 * 60_000, now)); assertEquals("2 hari lagi", away(now + 50 * 3_600_000, now))
+        assertEquals("sudah tayang", away(now - 5 * 60_000, now)); assertEquals("", away(now - 13 * 3_600_000, now)); assertEquals("", away(now + 8L * 86_400_000, now))
+        assertEquals("baru saja", ago(now - 1000, now)); assertEquals("2 jam lalu", ago(now - 125 * 60_000, now)); assertEquals("", ago(0, now))
+    }
+
+    @Test fun clocks() {
+        assertEquals("0:00", clock(-4)); assertEquals("6:25", clock(385)); assertEquals("1:01:01", clock(3661))
+    }
+
+    private fun item(anime: Int, episode: Int, seconds: Int, length: Int, at: Long) = Watch(anime, "A$anime", "", "", episode, episode, seconds, length, at)
+
+    @Test fun creditsCountAsFinished() {
+        assertTrue(finished(1330, 1440)); assertFalse(finished(1200, 1440)); assertFalse(finished(500, 0))
+        assertTrue(unfinished(5, 0)); assertFalse(unfinished(0, 1440)); assertFalse(unfinished(1400, 1440))
+    }
+
+    @Test fun newestHistoryWinsWhicheverSideWroteIt() {
+        val merged = merge(listOf(item(1, 10, 300, 1440, 50), item(1, 11, 20, 1440, 70)), listOf(item(1, 10, 900, 1440, 60), item(2, 20, 5, 1440, 10)))
+        assertEquals(listOf(11, 10, 20), merged.map { it.episode }); assertEquals(900, merged[1].seconds)
+    }
+
+    @Test fun homeOffersTheRightEpisode() {
+        val history = listOf(item(1, 10, 1430, 1440, 90), item(1, 9, 200, 1440, 80), item(2, 20, 600, 1440, 70), item(3, 30, 1440, 1440, 60))
+        val next = mapOf(1 to item(1, 11, 0, 0, 0))
+        // Anime 1 finished its latest episode, so the next one is offered. Anime 3 has nothing left.
+        assertEquals(listOf(11, 20), continuing(history, next).map { it.episode })
+    }
+
+    @Test fun storageFormatSurvivesARoundTrip() {
+        val w = item(7, 70, 12, 1440, 1798649011000).copy(title = "Judul \"aneh\"", poster = "https://x.test/a.webp", slug = "judul")
+        assertEquals(w, Watch.of(JSONObject(w.toJson().toString())))
+        val party = w.copy(party = "KP-ABC234", host = true, playing = false)
+        assertEquals(party, Watch.of(JSONObject(party.toJson().toString())))
+        assertEquals(95, Watch.of(JSONObject("""{"position_ms":95400,"progress_seconds":3}""")).seconds)
+    }
+
+    @Test fun imageAddresses() {
+        assertEquals("https://a.test/x.jpg", imageUrl("https://a.test/x.jpg"))
+        assertEquals(BASE + "storage/posters/x.webp", imageUrl("/storage/posters/x.webp"))
+        assertEquals("$HOST/img/x.webp", imageUrl("/img/x.webp"))
+        assertEquals("", imageUrl("http://a.test/x.jpg")); assertEquals("", imageUrl("//a.test/x.jpg")); assertEquals("", imageUrl(""))
+    }
+
+    @Test fun onlySafeStreamsAndHeadersPass() {
+        val list = Stream.list(JSONObject("""{"stream_headers":{"Referer":"https://r.test/","Cookie":"secret","X-Bad":"1"},"streams":[
+            {"direct_url":"https://a.test/1.m3u8","resolution":"720p","format":"hls"},{"direct_url":"https://a.test/1.m3u8","resolution":"720p"},
+            {"direct_url":"http://a.test/2.mp4","quality":"480p"},{"direct_url":"https://a.test/3.mp4","quality":"360p","stream_headers":{"User-Agent":"x\r\nEvil: 1","Origin":"https://o.test"}}]}"""))
+        assertEquals(listOf("720p", "360p"), list.map { it.quality })
+        assertEquals(mapOf("Referer" to "https://r.test/"), list[0].headers)
+        assertEquals(mapOf("Origin" to "https://o.test"), list[1].headers)
+    }
+
+    @Test fun bannersBelongToPlusMembers() {
+        fun of(text: String) = Backdrop.of(JSONObject(text))
+        val url = "https://a.test/b.webp"
+        assertEquals(Backdrop(url, 0f, -.5f), of("""{"is_premium":true,"comment_bg":"$url","comment_bg_pos":"50% 25%"}"""))
+        assertEquals(Backdrop(url, 0f, 0f), of("""{"is_premium":1,"comment_bg":"$url","comment_bg_pos":null}"""))
+        assertEquals(Backdrop(url, 1f, -1f), of("""{"comment_bg":"$url","comment_bg_pos":"140% -20%"}"""))
+        assertNull(of("""{"is_premium":false,"comment_bg":"$url"}""")); assertNull(of("""{"is_premium":0,"comment_bg":"$url"}"""))
+        assertNull(of("""{"is_premium":true,"comment_bg":null}""")); assertNull(of("""{"is_premium":true,"comment_bg":"javascript:alert(1)"}"""))
+    }
+
+    @Test fun containerTypes() {
+        assertEquals("application/x-mpegURL", mimeOf("https://a.test/v.M3U8?t=1", "")); assertEquals("application/x-mpegURL", mimeOf("https://a.test/v", "HLS"))
+        assertEquals("application/dash+xml", mimeOf("https://a.test/v.mpd", "")); assertNull(mimeOf("https://a.test/v.mp4?x=.m3u8", "mp4"))
+    }
+
+    @Test fun neighboursFollowEpisodeOrder() {
+        val d = Detail.of(JSONObject("""{"data":{"id":5,"title":"T","poster_url":"","episodes":[{"episode_id":3,"episode_number":3},{"episode_id":1,"episode_number":1},{"episode_id":2,"episode_number":2},{"episode_id":2,"episode_number":2}]}}"""))!!
+        assertEquals(listOf(1, 2, 3), d.episodes.map { it.number }); assertEquals(3, d.anime.episodes)
+        assertEquals(3, d.beside(2, 1)?.episode); assertEquals(1, d.beside(2, -1)?.episode); assertNull(d.beside(3, 1)); assertNull(d.beside(99, 1))
+    }
+
+    private fun white(on: Int) = Swatch.contrast((on shr 16 and 255).toDouble(), (on shr 8 and 255).toDouble(), (on and 255).toDouble())
+
+    @Test fun slabsAlwaysCarryWhiteText() {
+        val random = Random(7)
+        repeat(400) {
+            val base = random.nextInt(0x1000000); val pixels = IntArray(560) { base xor (random.nextInt(0x40) * 0x010101) or (0xFF shl 24) }
+            val slab = Swatch.slab(pixels)
+            assertTrue("slab ${Integer.toHexString(slab)}", white(slab) >= Swatch.CONTRAST - .15)
+            // The tint sits on that slab, so it needs contrast of its own.
+            val tint = Swatch.tint(slab)
+            assertTrue("tint ${Integer.toHexString(tint)} on ${Integer.toHexString(slab)}", white(slab) / white(tint) >= 4.45)
+        }
+        Swatch.covers.forEach { assertTrue(Integer.toHexString(it), white(it) >= 5.2) }
+        assertEquals(Swatch.fallback("One Piece"), Swatch.fallback("One Piece"))
+    }
+
+    @Test fun greyCoversBorrowTheBrandSlate() {
+        val slab = Swatch.slab(IntArray(560) { val v = it % 256; 0xFF shl 24 or (v * 0x010101) })
+        assertTrue("blue leads", slab and 255 > slab shr 16 and 255)
+    }
+}

@@ -1,0 +1,7 @@
+<resources>
+    <color name="icon">#FFFFFF</color>
+    <color name="tray">#FFFFFF</color>
+    <style name="Manify" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/start</item>
+    </style>
+</resources>
