@@ -53,22 +53,21 @@ jobs:
             app/build/reports/tests
   # The app on real Android builds, one emulator per part
   screens:
-    needs: [test-builds, release]
+    needs: test-builds
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { part: member, api: 36, device: pixel_6, script: screens.sh }
-          - { part: guest, api: 34, device: pixel_6, script: screens.sh }
-          - { part: sizes, api: 30, device: pixel_4, script: screens.sh }
-          - { part: party, api: 33, device: pixel_6, script: screens.sh }
-          - { part: release, api: 35, device: pixel_6, script: smoke.sh }
+          - { part: member, api: 36, device: pixel_6 }
+          - { part: guest, api: 34, device: pixel_6 }
+          - { part: party, api: 33, device: pixel_6 }
+          - { part: sizes, api: 30, device: pixel_4 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { path: builds }
+        with: { name: test-builds, path: builds }
       - run: find builds -name '*.apk' -exec cp {} . \;
       - name: Allow hardware acceleration
         run: |
@@ -83,7 +82,34 @@ jobs:
           ram-size: 4096M
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: ./scripts/${{ matrix.script }} ${{ matrix.part }}
+          script: ./scripts/screens.sh ${{ matrix.part }}
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "screens-${{ matrix.part }}", path: out }
+  # The shrunk release build against the real server
+  smoke:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: release-unsigned, path: builds }
+      - run: find builds -name '*.apk' -exec cp {} . \;
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: ./scripts/smoke.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "screens-release", path: out }
