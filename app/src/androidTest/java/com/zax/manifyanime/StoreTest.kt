@@ -1,18 +1,28 @@
 package com.zax.manifyanime
 
 import android.content.Context
+import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.zax.manifyanime.data.Session
 import com.zax.manifyanime.data.Store
+import com.zax.manifyanime.data.Stream
 import com.zax.manifyanime.data.Watch
 import com.zax.manifyanime.data.json
+import com.zax.manifyanime.data.unseal
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.security.KeyPairGenerator
+import java.security.spec.MGF1ParameterSpec
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.OAEPParameterSpec
+import javax.crypto.spec.PSource
+import javax.crypto.spec.SecretKeySpec
 
 /** An update from 0.2.0 must not lose anything. The strings below are what that version writes. */
 @RunWith(AndroidJUnit4::class)
@@ -68,6 +78,19 @@ class StoreTest {
         val again = Session(context)
         assertTrue(again.signed.value); assertEquals("token-rahasia", again.token); assertEquals(guest, again.guest); assertEquals(first.account, again.account)
         again.forget(); assertFalse(Session(context).signed.value)
+    }
+
+    /** Seals an answer the way the server does, then opens it the way the app does. */
+    @Test fun sealedStreamsOpenOnlyForTheirEpisode() {
+        val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val key = ByteArray(32) { it.toByte() }; val iv = ByteArray(12) { 7 }
+        val aes = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv)); updateAAD("manify:episode:9".toByteArray()) }
+        val rsa = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding").apply { init(Cipher.ENCRYPT_MODE, pair.public, OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT)) }
+        fun b(x: ByteArray) = Base64.encodeToString(x, Base64.NO_WRAP)
+        val box = json("wrapped" to b(rsa.doFinal(key)), "iv" to b(iv), "body" to b(aes.doFinal("""{"streams":[{"direct_url":"https://a.test/v.mp4","resolution":"720p","size_mb":"85.4"}]}""".toByteArray())))
+        val stream = Stream.list(unseal(box, pair.private, 9)).single()
+        assertEquals("720p", stream.quality); assertEquals(85, stream.size)
+        assertThrows(Exception::class.java) { unseal(box, pair.private, 10) }
     }
 
     @Test fun webVersionDataIsMergedOnce() {

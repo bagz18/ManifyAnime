@@ -18,6 +18,7 @@ import java.io.IOException
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.PrivateKey
 import java.security.SecureRandom
 import java.security.spec.MGF1ParameterSpec
 import java.util.UUID
@@ -140,12 +141,17 @@ class Http(private val session: Session) : Transport {
             }
         }
         val box = call("android/episode/$episode/streams", json("recipient" to Base64.encodeToString(pair.public.encoded, Base64.NO_WRAP))).getJSONObject("data")
-        fun bytes(k: String) = Base64.decode(box.getString(k), Base64.DEFAULT)
-        val rsa = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding")
-        rsa.init(Cipher.DECRYPT_MODE, pair.private, OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT))
-        val aes = Cipher.getInstance("AES/GCM/NoPadding")
-        aes.init(Cipher.DECRYPT_MODE, SecretKeySpec(rsa.doFinal(bytes("wrapped")), "AES"), GCMParameterSpec(128, bytes("iv")))
-        aes.updateAAD("manify:episode:$episode".toByteArray())
-        Stream.list(JSONObject(String(aes.doFinal(bytes("body")))))
+        Stream.list(unseal(box, pair.private, episode))
     }
+}
+
+/** Opens an answer that was sealed for this device alone and for this one episode. */
+fun unseal(box: JSONObject, key: PrivateKey, episode: Int): JSONObject {
+    fun bytes(k: String) = Base64.decode(box.getString(k), Base64.DEFAULT)
+    val rsa = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding")
+    rsa.init(Cipher.DECRYPT_MODE, key, OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT))
+    val aes = Cipher.getInstance("AES/GCM/NoPadding")
+    aes.init(Cipher.DECRYPT_MODE, SecretKeySpec(rsa.doFinal(bytes("wrapped")), "AES"), GCMParameterSpec(128, bytes("iv")))
+    aes.updateAAD("manify:episode:$episode".toByteArray())
+    return JSONObject(String(aes.doFinal(bytes("body"))))
 }

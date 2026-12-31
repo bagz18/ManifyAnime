@@ -150,7 +150,8 @@ fun merge(local: List<Watch>, remote: List<Watch>): List<Watch> =
 fun continuing(history: List<Watch>, next: Map<Int, Watch>): List<Watch> =
     history.sortedByDescending { it.updated }.distinctBy { it.anime }.mapNotNull { if (unfinished(it.seconds, it.length)) it else next[it.anime] }
 
-data class Stream(val url: String, val quality: String, val format: String, val headers: Map<String, String>) {
+/** One playable address. size is in megabytes, 0 when the server does not know. */
+data class Stream(val url: String, val quality: String, val format: String, val headers: Map<String, String>, val size: Int = 0) {
     companion object {
         private val allowed = setOf("user-agent", "referer", "origin", "accept")
         private fun headers(o: JSONObject?): Map<String, String> = o?.keys()?.asSequence()
@@ -161,7 +162,7 @@ data class Stream(val url: String, val quality: String, val format: String, val 
             return root.rows("streams").filter { it.str("direct_url").startsWith("https://") }.distinctBy { it.str("direct_url") }.map {
                 Stream(
                     it.str("direct_url"), it.str("resolution").ifEmpty { it.str("quality") }.ifEmpty { "Otomatis" },
-                    it.str("format"), headers(it.optJSONObject("stream_headers") ?: common),
+                    it.str("format"), headers(it.optJSONObject("stream_headers") ?: common), it.str("size_mb").toDoubleOrNull()?.toInt() ?: 0,
                 )
             }
         }

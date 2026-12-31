@@ -421,7 +421,7 @@ private fun Options(menu: String, p: Playback, close: () -> Unit) {
         if (last == "speed") speeds.forEach { v -> Option(if (v == 1f) "1x, normal" else pace(v), "", v == p.speed) { p.pace(v); close() } }
         else p.streams.forEachIndexed { i, s ->
             val twins = p.streams.count { it.quality == s.quality }; val nth = p.streams.take(i + 1).count { it.quality == s.quality }
-            Option(s.quality, if (twins > 1) "Sumber $nth" else "", i == p.active) { p.choose(i); close() }
+            Option(s.quality, listOf(if (twins > 1) "Sumber $nth" else "", if (s.size > 0) "${s.size} MB" else "").filter { it.isNotEmpty() }.joinToString(", "), i == p.active) { p.choose(i); close() }
         }
     }
 }
