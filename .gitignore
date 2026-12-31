@@ -1,0 +1,17 @@
+/tools/
+/signing/
+/output/
+*.p12
+*.keystore
+*.jks
+*.apk
+*.idsig
+__pycache__/
+
+/legacy/
+/versions/
+/public-export/
+.env*
+*.db
+*.pem
+*.key
