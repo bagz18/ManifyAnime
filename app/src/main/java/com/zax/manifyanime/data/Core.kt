@@ -21,6 +21,8 @@ data class Load(val body: JSONObject? = null, val at: Long = 0, val busy: Boolea
 
 /** Everything that outlives a screen. All state is touched on the main thread; blocking work is inside the transport. */
 class Core(app: Context, transport: Transport? = null) {
+    /** Test doubles for the server answer on both ways. */
+    val wire: Wire = transport as? Wire ?: Socket()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val session = Session(app)
     val store = Store(app)

@@ -25,6 +25,8 @@ data class Remark(
     /** False while the server only knows a plain like. */
     val rich: Boolean = false,
     val banner: Backdrop? = null,
+    /** In a private conversation: whether the other person has seen it. */
+    val read: Boolean = false,
 ) {
     val count get() = tally.values.sum()
     /** The most chosen first. */
@@ -53,6 +55,11 @@ data class Remark(
             o.has("likes") -> (if (o.optInt("likes") > 0) mapOf(LIKE to o.optInt("likes")) else emptyMap()) to (if (o.flag("liked_by_me") || o.flag("liked")) setOf(LIKE) else emptySet())
             else -> null
         }
+        /** A line of a private conversation. */
+        fun direct(o: JSONObject) = Remark(
+            id = o.optLong("id"), by = o.optInt("sender_id"), name = o.str("sender_name").ifEmpty { "Anggota" }, avatar = imageUrl(o.str("sender_avatar")),
+            text = o.str("text"), at = time(o.opt("created_at")), read = o.flag("is_read"),
+        )
         fun of(o: JSONObject): Remark {
             val (tally, mine) = felt(o) ?: (emptyMap<String, Int>() to emptySet())
             return Remark(
@@ -88,13 +95,17 @@ sealed interface Said {
     data class Cheer(val emoji: String, val shout: String) : Said
     /** Something that happened, told in passing. */
     data class Event(val text: String) : Said
+    /** An invitation into a watch party. */
+    data class Invite(val code: String, val title: String, val number: Int, val poster: String) : Said
 }
+private val invite = Regex("\\[WATCH_PARTY:(KP-[A-Z0-9]{6})\\|\\d+\\|([^|\\]]*)\\|(\\d+)[^|\\]]*\\|([^|\\]]*)]")
 private val sticker = Regex("^\\[STICKER_U:([a-f0-9]{64})]$")
 private val cheer = Regex("^\\[STICKER:([^\\]]+)]$")
 private val gift = Regex("^\\[GIVEAWAY_KP:\\d+]$")
 private val clan = Regex("^\\[CLAN_BC:\\d+]([\\s\\S]*)$")
 fun said(text: String): Said {
     val line = text.trim()
+    invite.find(line)?.let { val (code, title, number, poster) = it.destructured; return Said.Invite(code, title, number.toIntOrNull() ?: 1, imageUrl(poster)) }
     sticker.find(line)?.let { return Said.Sticker(BASE + "storage/stickers/${it.groupValues[1]}.webp") }
     cheer.find(line)?.let { found ->
         val parts = found.groupValues[1].split('|').map { it.trim() }.filter { it.isNotEmpty() }
@@ -112,6 +123,7 @@ fun brief(text: String): String = when (val s = said(text)) {
     is Said.Sticker -> "Stiker"
     is Said.Cheer -> "${s.emoji} ${s.shout}".trim()
     is Said.Event -> s.text
+    is Said.Invite -> "Undangan nonton bareng ${s.title}".trim()
 }
 
 /** Whoever is signed in, as far as it matters for what they may take down. The server checks it again. */

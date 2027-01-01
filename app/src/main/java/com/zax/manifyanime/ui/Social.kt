@@ -27,55 +27,23 @@ import com.zax.manifyanime.data.*
 import org.json.JSONObject
 
 private fun JSONObject.author() = str("display_name").ifEmpty { str("username") }.ifEmpty { "Anggota" }
+/** Joins a watch party by its code and starts watching with the others. */
 @Composable
-fun RanksScreen() {
-    val core = Manify.core
-    var type by rememberSaveable { mutableStateOf("level") }
-    val route = "leaderboard?type=$type"; val page = load(route, 300_000)
-    val list = page.body?.rows().orEmpty()
-    Refreshable(page.busy && page.body != null, { core.refresh(route, 0) }) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
-            item("top") { Top("Peringkat") }
-            item("kind") { Choices(listOf("level" to "Level", "donor" to "Donatur"), type) { type = it } }
-            if (type == "donor") item("why") { Note("Dihitung dari berapa kali membeli Manify Plus.", Modifier.padding(start = 4.dp, top = 4.dp)) }
-            when {
-                page.body == null && page.error != null -> item { Trouble(page.error) { core.refresh(route, 0) } }
-                page.body == null -> item { Waiting(Trays.ranks) }
-                list.isEmpty() -> item { Note("Belum ada peringkat.", Modifier.padding(vertical = 20.dp)) }
-                else -> item("first") {
-                    Bento(Trays.ranks.take(list.size)) { list.take(3).forEachIndexed { i, r -> if (i == 0) First(r) else Runner(r, i + 1) } }
+fun rememberJoin(): (String) -> Unit {
+    val core = Manify.core; val gate = LocalGate.current; val context = LocalContext.current
+    var busy by remember { mutableStateOf(false) }
+    return { raw ->
+        val id = raw.trim().uppercase().removePrefix("KP-")
+        when {
+            !Regex("[A-Z0-9]{6}").matches(id) -> core.say("Kode ruang terdiri dari 6 huruf atau angka.")
+            !core.session.signed.value -> { core.say("Masuk dulu untuk bergabung."); core.session.login(context) }
+            !busy -> {
+                busy = true
+                core.act("watch-parties/KP-$id/join", JSONObject(), failed = { busy = false }) { r ->
+                    busy = false
+                    r.optJSONObject("party")?.let { gate.start(Watch.of(it).copy(party = "KP-$id")) }
                 }
             }
-            itemsIndexed(list.drop(3), { i, _ -> "$type-$i" }) { i, r ->
-                Tile(Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                        Text("${i + 4}", Modifier.widthIn(min = 26.dp), style = Type.head)
-                        Avatar(imageUrl(r.str("avatar_url")), r.author(), 40.dp, plus = r.flag("is_premium"))
-                        Text(r.author(), Modifier.weight(1f), style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(r.str("score_label"), style = Type.small, color = c.mute, maxLines = 1)
-                    }
-                }
-            }
-        }
-    }
-}
-@Composable
-private fun First(r: JSONObject) = BrandTile(Ribbon.Cobalt) {
-    Column(Modifier.fillMaxSize().padding(14.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text("1", Modifier.snug(76.sp), style = Type.figure.copy(fontSize = 76.sp)); Avatar(imageUrl(r.str("avatar_url")), r.author(), 54.dp) }
-        Spacer(Modifier.weight(1f))
-        Text(r.author(), style = Type.item.copy(fontSize = 24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(r.str("score_label"), Modifier.padding(top = 6.dp), style = Type.small, color = Color.White.copy(.88f), maxLines = 1)
-    }
-}
-@Composable
-private fun Runner(r: JSONObject, rank: Int) = Tile {
-    Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Text("$rank", style = Type.title, color = c.link)
-        Avatar(imageUrl(r.str("avatar_url")), r.author(), 38.dp, plus = r.flag("is_premium"))
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(r.author(), style = Type.item, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(r.str("score_label"), style = Type.small, color = c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -88,22 +56,7 @@ fun PartyScreen() {
     val own = remember(history, next) { continuing(history, next).take(3) }
     val page = load("watch-parties", 10_000); val rooms = page.body?.rows().orEmpty().distinctBy { it.str("party_code") }
     var code by rememberSaveable { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    fun join(raw: String) {
-        val id = raw.trim().uppercase().removePrefix("KP-")
-        when {
-            !Regex("[A-Z0-9]{6}").matches(id) -> core.say("Kode ruang terdiri dari 6 huruf atau angka.")
-            !signed -> { core.say("Masuk dulu untuk bergabung."); core.session.login(context) }
-            !busy -> {
-                busy = true
-                core.act("watch-parties/KP-$id/join", JSONObject(), failed = { busy = false }) { r ->
-                    busy = false
-                    val p = r.optJSONObject("party") ?: return@act
-                    gate.start(Watch.of(p).copy(party = "KP-$id"))
-                }
-            }
-        }
-    }
+    var busy by remember { mutableStateOf(false) }; val join = rememberJoin()
     /** Opens a room around an episode and starts it as the host. */
     fun open(w: Watch) {
         if (busy) return

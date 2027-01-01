@@ -1,5 +1,23 @@
 # Catatan versi
 
+## 0.5.0
+
+**Teman**
+- Halaman Teman: tambah lewat tag, terima atau tolak permintaan, dan lihat siapa yang sedang online.
+- Afinitas menunjukkan seberapa dekat kalian. Naik dari saling berbalas pesan, nonton bareng, dan anime yang sama-sama ditonton.
+- Kartu profil terbuka saat foto seseorang diketuk, di komentar, obrolan, dan peringkat.
+
+**Pesan dan obrolan**
+- Pesan pribadi, dengan tanda terkirim dan dibaca. Undangan nonton bareng tampil sebagai kartu.
+- Pesan masuk seketika, tanpa menunggu beberapa detik.
+- Foto orang yang sedang mengetik muncul di bawah percakapan.
+- Gelembung pesan muncul dengan gerakan, dan tulisanmu langsung tampil saat dikirim.
+
+**Peringkat**
+- Tiga besar naik ke panggung satu per satu, angkanya menghitung naik, dan sisanya masuk berurutan.
+
+Afinitas dan tanda mengetik membutuhkan backend dengan migrasi `028_friend_moments`.
+
 ## 0.4.0
 
 **Menonton**
