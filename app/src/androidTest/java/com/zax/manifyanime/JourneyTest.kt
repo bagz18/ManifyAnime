@@ -27,6 +27,7 @@ import androidx.test.uiautomator.Until
 import com.zax.manifyanime.data.Anime
 import com.zax.manifyanime.data.Core
 import com.zax.manifyanime.data.Watch
+import com.zax.manifyanime.data.json
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
