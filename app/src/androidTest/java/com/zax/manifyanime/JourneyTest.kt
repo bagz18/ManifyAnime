@@ -176,6 +176,8 @@ class JourneyTest {
         }
         lost("no such control: $name")
     }
+    /** Opens one of the player's lists. A press can fall into the moment in which the buttons hide, and then a person presses again. */
+    private fun unfold(name: String, text: String) { repeat(4) { use(name); if (seek(By.textContains(text), 7_000) != null) return }; lost("$name does not open") }
     private fun playing() { val end = SystemClock.uptimeMillis() + 40_000; while (SystemClock.uptimeMillis() < end) { controls(); if (phone.hasObject(By.desc("Jeda"))) return; pause(400) }; lost("the video never started") }
     /** Everything on screen right now. Each node is refreshed, because the system hands out remembered copies. */
     private fun nodes(): List<AccessibilityNodeInfo> { val all = mutableListOf<AccessibilityNodeInfo>(); fun walk(n: AccessibilityNodeInfo?) { if (n == null) return; all += n; for (i in 0 until n.childCount) walk(n.getChild(i)) }; walk(tools.uiAutomation.rootInActiveWindow); return all.filter { it.refresh() } }
@@ -192,10 +194,12 @@ class JourneyTest {
     }
     private fun jumpTo(ms: Float) {
         val to = Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, ms) }
-        repeat(12) {
+        // Asked for by name, because reading the whole screen can take longer than the buttons stay
+        repeat(30) {
             controls()
-            if (nodes().firstOrNull { it.contentDescription == "Posisi video" }?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, to) == true) return
-            pause(250)
+            val line = runCatching { tools.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Posisi video") }.getOrNull().orEmpty().firstOrNull { it.contentDescription == "Posisi video" }
+            if (line?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, to) == true) return
+            pause(200)
         }
         lost("no timeline")
     }
@@ -245,7 +249,7 @@ class JourneyTest {
 
         use("Layar penuh"); pause(1800); playing(); shot("20-fullscreen", 300)
         assertEquals(Configuration.ORIENTATION_LANDSCAPE, orientation())
-        use("Kualitas"); see("360p"); shot("21-quality", 500); tap("360p"); pause(800); playing()
+        unfold("Kualitas", "360p"); shot("21-quality", 500); tap("360p"); pause(800); playing()
         back(); pause(1800); assertEquals(Configuration.ORIENTATION_PORTRAIT, orientation())
 
         // Finish the episode: it counts down and moves on by itself
@@ -421,13 +425,21 @@ class JourneyTest {
         phone.findObject(By.descStartsWith("Video $frieren")).click(); playing(); see("Berikutnya")
         outside("from its page", "64-float-page"); playing()
 
-        use("Kualitas"); see("360p"); assertEquals("each quality once", 1, phone.findObjects(By.text("360p")).size); shot("65-qualities", 500)
+        unfold("Kualitas", "360p"); assertEquals("each quality once", 1, phone.findObjects(By.text("360p")).size); shot("65-qualities", 500)
         outside("with the list open", "66-float-list"); see("360p"); back(); playing()
-        use("Layar penuh"); pause(1800); use("Kualitas"); see("360p"); outside("with the side panel open", "67-float-panel"); back(); back(); pause(1500); playing()
+        use("Layar penuh"); pause(1800); unfold("Kualitas", "360p"); outside("with the side panel open", "67-float-panel"); back(); back(); pause(1500); playing()
         back(); frame(); outside("from another page", "68-float-home"); frame(); press("Tutup video"); assertTrue("closed", phone.wait(Until.gone(By.desc("Tutup video")), 4000))
 
         tab("Beranda"); tap("Lanjut episode 12"); playing(); tap("Unduh"); see("Unduh episode 12"); assertEquals(1, phone.findObjects(By.text("360p")).size); shot("69-download", 700); tap("360p"); see("Mengunduh episode 12")
-        phone.wait(Until.findObject(By.text("Terunduh")), 150_000) ?: lost("the download never finished"); shot("69b-kept", 500)
+        // However slow the network is, as long as it moves
+        var share = ""; var moved = SystemClock.uptimeMillis()
+        while (!phone.hasObject(By.text("Terunduh"))) {
+            val now = try { phone.findObject(By.textEndsWith("%"))?.text.orEmpty() } catch (_: StaleObjectException) { share }
+            if (now != share) { share = now; moved = SystemClock.uptimeMillis() }
+            if (SystemClock.uptimeMillis() - moved > 90_000) lost("the download stands still at $share")
+            pause(1000)
+        }
+        shot("69b-kept", 500)
         val files = shell("find /sdcard/Download/ManifyAnime -type f"); assertTrue("saved as asked: $files", "Download/ManifyAnime/$frieren/Episode 12 ¤ Manify Anime.mp4" in files)
         fake.offline = true; val asked = fake.posted.count { it.first == "streams" }
         leave(); tab("Koleksi"); tap("Unduhan 1"); see("Episode 12, "); shot("69c-collection", 900); tap(frieren); playing(); assertEquals("nothing was asked of the server", asked, fake.posted.count { it.first == "streams" })
