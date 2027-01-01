@@ -121,6 +121,8 @@ class FakeTransport(private val context: Context) : Transport {
         return listOf(
             Stream(dead, "1080p", "mp4", emptyMap()), Stream(video, "720p", "mp4", mapOf("Referer" to "https://example.com/"), 62),
             Stream("$video?c", "720p", "mp4", emptyMap(), 62), Stream("$dead?480", "480p", "mp4", emptyMap(), 62), Stream("$video?e", "480p", "mp4", emptyMap(), 62), Stream("$video?b", "360p", "mp4", emptyMap(), 62), Stream("$video?d", "360p", "mp4", emptyMap(), 62),
+            // Five minutes in three megabytes, so that keeping it does not depend on how fast the network is today
+            Stream("https://media.w3.org/2010/05/video/movie_300.mp4", "240p", "mp4", emptyMap(), 3),
         )
     }
 }

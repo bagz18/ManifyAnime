@@ -397,7 +397,7 @@ class JourneyTest {
         use("Layar penuh"); pause(1800); unfold("Kualitas", "360p"); outside("with the side panel open", "67-float-panel"); back(); back(); pause(1500); playing()
         back(); frame(); outside("from another page", "68-float-home"); frame(); press("Tutup video"); assertTrue("closed", phone.wait(Until.gone(By.desc("Tutup video")), 4000))
 
-        tab("Beranda"); tap("Lanjut episode 12"); playing(); tap("Unduh"); see("Unduh episode 12"); assertEquals(1, phone.findObjects(By.text("360p")).size); shot("69-download", 700); tap("360p"); see("Mengunduh episode 12")
+        tab("Beranda"); tap("Lanjut episode 12"); playing(); tap("Unduh"); see("Unduh episode 12"); assertEquals(1, phone.findObjects(By.text("360p")).size); shot("69-download", 700); tap("240p"); see("Mengunduh episode 12")
         // However slow the network is, as long as it moves
         var share = ""; var moved = SystemClock.uptimeMillis()
         while (!phone.hasObject(By.text("Terunduh"))) {
@@ -409,7 +409,8 @@ class JourneyTest {
         shot("69b-kept", 500)
         val files = shell("find /sdcard/Download/ManifyAnime -type f"); assertTrue("saved as asked: $files", "Download/ManifyAnime/$frieren/Episode 12 ¤ Manify Anime.mp4" in files)
         fake.offline = true; val asked = fake.posted.count { it.first == "streams" }
-        leave(); tab("Koleksi"); tap("Unduhan 1"); see("Episode 12, "); shot("69c-collection", 900); tap(frieren); playing(); assertEquals("nothing was asked of the server", asked, fake.posted.count { it.first == "streams" })
+        leave(); tools.runOnMainSync { Manify.core.store.run { record(history.value.first { it.episode == 19_710_012 }.copy(seconds = 20, length = 300, updated = System.currentTimeMillis())) } } // within the shorter film
+        tab("Koleksi"); tap("Unduhan 1"); see("Episode 12, "); shot("69c-collection", 900); tap(frieren); playing(); assertEquals("nothing was asked of the server", asked, fake.posted.count { it.first == "streams" })
         leave(); press("Hapus unduhan $frieren episode 12"); tap("Hapus"); see("Belum ada unduhan"); pause(1500); assertFalse("the file is gone too", "Episode 12" in shell("find /sdcard/Download/ManifyAnime -type f"))
     }
 
