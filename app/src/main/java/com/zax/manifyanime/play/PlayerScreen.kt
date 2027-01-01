@@ -8,7 +8,6 @@ import android.media.AudioManager
 import android.view.OrientationEventListener
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
-import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -49,8 +48,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -70,13 +67,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import com.zax.manifyanime.MainActivity
 import com.zax.manifyanime.Manify
 import com.zax.manifyanime.data.*
@@ -165,7 +158,6 @@ fun PlayerScreen(arg: String, activity: MainActivity) {
 private data class Jump(val seconds: Int, val left: Boolean, val turn: Int)
 private data class Hud(val icon: ImageVector, val text: String, val level: Float = -1f)
 
-@OptIn(UnstableApi::class)
 @Composable
 private fun Stage(
     p: Playback, activity: Activity, full: Boolean, floating: Boolean, next: Watch?, previous: Watch?, go: (Watch) -> Unit,
@@ -190,12 +182,8 @@ private fun Stage(
         jump = Jump(if (old != null && old.left == left) old.seconds + abs(seconds) else abs(seconds), left, (old?.turn ?: 0) + 1)
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black).onGloballyPositioned { val r = it.boundsInWindow(); (activity as MainActivity).frame = android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt()) }) {
-        AndroidView(
-            factory = { PlayerView(it).apply { useController = false; setShutterBackgroundColor(android.graphics.Color.BLACK); setEnableComposeSurfaceSyncWorkaround(true); player = p.player } },
-            modifier = Modifier.fillMaxSize(), onRelease = { it.player = null },
-            update = { it.resizeMode = if (full && zoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT },
-        )
+    Box(Modifier.fillMaxSize().background(Color.Black).reports(p, activity as MainActivity)) {
+        Picture(p, Modifier.fillMaxSize(), zoom = full && zoom)
         if (floating) return@Box
         Box(
             Modifier.fillMaxSize().semantics { contentDescription = "Video"; onClick("Tampilkan kontrol") { shown = !shown; true } }
@@ -215,6 +203,12 @@ private fun Stage(
         }
         jump?.let { j -> Leap(j, Modifier.align(if (j.left) Alignment.CenterStart else Alignment.CenterEnd)) }
         hud?.let { h -> Level(h, Modifier.align(Alignment.TopCenter)) }
+        AnimatedVisibility(p.turning.isNotEmpty() && hud == null, Modifier.align(Alignment.TopCenter), enter = fadeIn(tween(160)), exit = fadeOut(tween(400))) {
+            var to by remember { mutableStateOf(p.turning) }; if (p.turning.isNotEmpty()) to = p.turning
+            Row(Modifier.padding(top = 14.dp).clip(CircleShape).background(Color.Black.copy(.66f)).padding(horizontal = 15.dp, vertical = 9.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(15.dp), c.sky, 2.dp); Text("Menyiapkan $to", style = Type.small, color = Color.White)
+            }
+        }
         if (!shown && p.waiting && p.phase != Phase.Ended && p.phase !is Phase.Failed) CircularProgressIndicator(Modifier.align(Alignment.Center).size(46.dp), Color.White, 4.dp)
         if (!shown && p.phase == Phase.Ready && !full) Line(p, Modifier.align(Alignment.BottomCenter))
     }
@@ -415,7 +409,7 @@ private fun Options(menu: String, p: Playback, close: () -> Unit) {
         if (last == "speed") speeds.forEach { v -> Option(if (v == 1f) "1x, normal" else pace(v), "", v == p.speed) { p.pace(v); close() } }
         // One line per quality. Which of its sources plays is the app's business.
         else qualities(p.streams).forEach { q ->
-            val on = q == p.quality; val s = if (on) p.streams[p.active] else p.streams.first { it.quality == q }
+            val on = q == p.turning.ifEmpty { p.quality }; val s = if (q == p.quality) p.streams[p.active] else p.streams.first { it.quality == q }
             Option(q, if (s.size > 0) "${s.size} MB" else "", on) { p.choose(q); close() }
         }
     }
@@ -469,7 +463,7 @@ private fun Below(p: Playback, detail: Detail?, next: Watch?, go: (Watch) -> Uni
                     }
                 }
                 if (ribbon != null) BrandTile(ribbon, label = "Putar episode berikutnya", onClick = { next?.let(go) }, content = face) else Tile(content = face)
-                Tile(label = "Pilih kualitas", onClick = { if (p.streams.isNotEmpty()) open("quality") }) { Figure(p.streams.getOrNull(p.active)?.quality ?: "…", "kualitas") }
+                Tile(label = "Pilih kualitas", onClick = { if (p.streams.isNotEmpty()) open("quality") }) { Figure(p.turning.ifEmpty { p.quality }.ifEmpty { "…" }, if (p.turning.isEmpty()) "kualitas" else "menyiapkan") }
                 Tile(label = "Pilih kecepatan", onClick = { if (!p.inParty) open("speed") else core.say("Kecepatan tetap 1x saat nonton bareng.") }) { Figure(pace(p.speed), "kecepatan") }
                 BrandTile(Ribbon.Cobalt, onClick = {
                     when {

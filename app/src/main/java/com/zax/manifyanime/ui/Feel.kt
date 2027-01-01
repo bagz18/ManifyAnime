@@ -59,8 +59,11 @@ fun Feelings(mine: Set<String>, ground: Color, modifier: Modifier = Modifier, ov
                 val pop = remember { Animatable(.3f) }
                 LaunchedEffect(Unit) { delay(i * 26L); pop.animateTo(1f, spring(dampingRatio = .52f, stiffness = Spring.StiffnessMedium)) }
                 val rise by animateFloatAsState(if (over == i) 1f else 0f, spring(dampingRatio = .6f, stiffness = Spring.StiffnessMedium), label = "rise")
-                Box(Modifier.weight(1f).fillMaxHeight().press(name) { pick(emoji) }.semantics { contentDescription = name; selected = emoji in mine }, Alignment.Center) {
-                    if (emoji in mine) Box(Modifier.size(38.dp).background(c.azure.copy(.24f), CircleShape))
+                Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
+                    // The press is cut to its compartment, the face that rises out of it is not.
+                    Box(Modifier.matchParentSize().press(name) { pick(emoji) }.semantics { contentDescription = name; selected = emoji in mine }, Alignment.Center) {
+                        if (emoji in mine) Box(Modifier.size(38.dp).background(c.azure.copy(.24f), CircleShape))
+                    }
                     Face(emoji, 25.dp, Modifier.graphicsLayer { val s = pop.value * (1f + rise * .62f); scaleX = s; scaleY = s; alpha = pop.value.coerceIn(0f, 1f); translationY = -30.dp.toPx() * rise })
                 }
             }

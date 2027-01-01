@@ -181,7 +181,7 @@ class JourneyTest {
     /** Seconds shown at the left end of the timeline. */
     private fun time(): Int {
         val clock = Regex("(\\d+):(\\d\\d)")
-        repeat(8) {
+        repeat(20) {
             controls()
             val shown = nodes().mapNotNull { n -> clock.matchEntire(n.text ?: "")?.let { m -> Rect().also(n::getBoundsInScreen).left to m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt() } }
             if (shown.isNotEmpty()) return shown.minBy { it.first }.second
@@ -224,7 +224,7 @@ class JourneyTest {
         swipe(.6); shot("09-detail-episodes"); swipe(.3); label("Episode 1183").longClick(); see("sampai sini"); shot("10-episode-sheet"); back(); label("Episode 1183")
 
         tab("Koleksi"); see("Disimpan 4"); shot("11-library", 2200); tap("Riwayat 3"); shot("12-history", 1200)
-        tab("Profil"); see("2.760 EXP"); shot("13-profile", 1500)
+        tab("Profil"); see("2.760 EXP"); shot("13-profile", 1500); settings()
         tap("Obrolan"); see("camilan"); shot("14-chat", 2200); back()
         tap("Peringkat"); see("Arga"); shot("15-ranks"); back()
         tap("Nonton bareng"); see("Ruang aktif"); shot("16-party", 1500); back()
@@ -232,7 +232,7 @@ class JourneyTest {
 
         // Resume an episode. The first source is dead, so this also proves the fallback.
         tab("Beranda"); repeat(9) { swipe(-.5) }
-        tap("Lanjut episode 12"); playing(); shot("18-player", 600)
+        tap("Lanjut episode 12"); playing(); see("480p"); shot("18-player", 600)
         val from = time(); assertTrue("resumed near 2:11, was $from s", from in 128..175)
         pause(3000); val later = time(); assertTrue("time moves: $from then $later", later > from)
         use("Maju 10 detik"); assertTrue("ten seconds forward", time() >= later + 9)
@@ -254,6 +254,17 @@ class JourneyTest {
         assertTrue("the finished one is marked", 19_710_012 in Manify.core.store.watched.value)
         assertTrue("and its progress reached the account", fake.posted.any { it.first == "user/history" && it.second.getInt("episode_id") == 19_710_012 && it.second.getInt("progress_seconds") > 590 })
         pause(2500); back(); see("Lanjut episode 13"); shot("23-home-after", 1200)
+    }
+
+    /** Every choice takes hold at once, and the page shows what is chosen. */
+    private fun settings() {
+        val store = Manify.core.store
+        tap("Pengaturan"); see("Kualitas awal"); see("Mulai cepat"); shot("13b-settings", 1200); assertEquals("nobody has chosen yet", "", store.quality)
+        tap("720p"); see("Lebih tajam"); assertEquals("720p", store.quality); tap("1080p"); see("Paling tajam"); shot("13c-settings-sharp"); tools.runOnMainSync { store.quality = "" }; see("Mulai cepat")
+        tap("Gelap"); pause(900); assertEquals("dark", store.theme.value); shot("13d-settings-dark"); tap("Terang"); assertEquals("light", store.theme.value)
+        tap("Besar"); pause(900); assertEquals("large", store.size.value); shot("13e-settings-large"); tap("Pas di layar"); assertEquals("", store.size.value)
+        tap("Lanjut otomatis"); assertFalse(store.autoplay.value); tap("Lanjut otomatis"); assertTrue(store.autoplay.value)
+        swipe(.6); see("Keluar dari akun"); shot("13f-settings-end"); tap("Buka"); see("Belum ada unduhan"); back(); see("Keluar dari akun"); back(); see("2.760 EXP")
     }
 
     @Test fun guest() {
@@ -278,7 +289,7 @@ class JourneyTest {
         fake.keys = 0; swipe(.5); press("Episode 3"); see("terisi lagi dalam 1 jam 30 menit"); shot("33c-no-keys"); tap("Batal"); back(); see("Nonton bareng")
         swipe(.6); shot("34-dark-home-new", 2000); scrollTo("Obrolan dan peringkat"); swipe(.35); shot("35-dark-home-people", 2000)
         tab("Jadwal"); see("Hari ini"); shot("36-dark-schedule", 2000)
-        tab("Profil"); see("Masuk dengan Google"); shot("37-dark-visitor"); swipe(.6); shot("38-dark-settings")
+        tab("Profil"); see("Masuk dengan Google"); shot("37-dark-visitor"); tap("Pengaturan"); see("Kualitas awal"); shot("38-dark-settings"); swipe(.6); shot("38b-dark-settings"); back(); see("kunci tamu")
         tab("Koleksi"); if (!phone.hasObject(By.textContains("Rak masih kosong"))) tap("Disimpan 0"); see("Rak masih kosong"); shot("39-dark-empty")
         tab("Beranda"); repeat(9) { swipe(-.5) }; tap("Acak"); see("skor"); shot("40-dark-random", 2000)
     }
@@ -335,9 +346,9 @@ class JourneyTest {
         assertEquals("Spam atau promosi", sent("anime/1971/comments/3/report").getString("reason"))
 
         leave(); tab("Profil"); tap("Obrolan"); see("camilan"); shot("78-chat", 3000); see("Membagikan giveaway Plus"); assertFalse("no code is read out", phone.hasObject(By.textContains("STICKER")))
-        see("Siapa yang mau nobar").longClick(); shot("79-chat-options", 600); press("Cinta"); pause(900); assertEquals("❤️", sent("chat/messages/1/react").getString("emoji"))
-        see("kirim kodenya").longClick(); tap("Balas"); see("Membalas Sekar"); pause(700); shell("input text Oke"); pause(500); shot("79b-chat-answer", 300); press("Kirim"); pause(900)
-        assertEquals(2, sent("chat/messages").getInt("reply_to_id"))
+        see("kirim kodenya").longClick(); shot("79-chat-options", 600); press("Cinta"); pause(900); assertEquals("❤️", sent("chat/messages/2/react").getString("emoji"))
+        see("bikin diam").longClick(); tap("Balas"); see("Membalas Nara"); pause(700); shell("input text Oke"); pause(500); shot("79b-chat-answer", 300); press("Kirim"); pause(900)
+        assertEquals(4, sent("chat/messages").getInt("reply_to_id"))
         if ("mInputShown=true" in shell("dumpsys input_method")) back()
         phone.findObjects(By.textContains("bawa camilan")).maxBy { it.visibleBounds.centerY() }.longClick(); tap("Hapus pesan"); tap("Hapus"); pause(900); assertTrue("chat/messages/3" in fake.removed)
     }
@@ -353,7 +364,8 @@ class JourneyTest {
             // A slow emulator takes its time to turn the home screen upright
             fun window() = tools.uiAutomation.windows.firstOrNull { it.isInPictureInPictureMode }
             val end = SystemClock.uptimeMillis() + 20_000; while (window() == null && SystemClock.uptimeMillis() < end) pause(500)
-            pause(3000); val w = window() ?: lost("$what: nothing floats")
+            pause(3000)
+            val w = window() ?: lost("$what: nothing floats; ${activity.state}, " + shell("dumpsys activity activities").lines().filter { "manifyanime" in it && ("Hist" in it || "Task{" in it) }.joinToString { it.trim().take(120) })
             val box = Rect().also(w::getBoundsInScreen); shot(picture, 200)
             assertTrue("$what: the picture runs", stirs(box))
             val words = texts(w.root); assertTrue("$what: only the picture comes along, not $words", words.isEmpty())
@@ -397,7 +409,7 @@ class JourneyTest {
         fun stops(tag: String) {
             shot("$tag-1home", 2500); swipe(.6); swipe(.4); shot("$tag-2home", 1800); tab("Jadwal"); shot("$tag-3schedule", 1500)
             tab("Beranda"); repeat(5) { swipe(-.5) }; tap("Lanjut episode 12"); playing(); shot("$tag-5player", 1000); back(); shot("$tag-7window", 900); press("Tutup video")
-            tab("Koleksi"); tap(frieren); see("skor"); shot("$tag-4detail", 1800); tab("Profil"); shot("$tag-6profile", 1200); tab("Beranda")
+            tab("Koleksi"); tap(frieren); see("skor"); shot("$tag-4detail", 1800); tab("Profil"); shot("$tag-6profile", 1200); tap("Pengaturan"); shot("$tag-8settings", 1200); swipe(.6); shot("$tag-9settings"); tab("Beranda")
         }
         try {
             shell("wm size 720x1280"); shell("wm density 320"); pause(2000)

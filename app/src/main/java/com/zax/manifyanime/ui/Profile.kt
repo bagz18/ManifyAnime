@@ -1,12 +1,10 @@
 package com.zax.manifyanime.ui
 
 import android.app.DatePickerDialog
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -14,26 +12,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.SingletonImageLoader
-import com.zax.manifyanime.BuildConfig
 import com.zax.manifyanime.Manify
-import com.zax.manifyanime.R
 import com.zax.manifyanime.data.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -42,9 +30,13 @@ import java.time.format.DateTimeFormatter
 fun ProfileScreen() {
     val core = Manify.core; val nav = LocalNav.current; val context = LocalContext.current
     val signed by core.session.signed.collectAsState()
-    val theme by core.store.theme.collectAsState(); val auto by core.store.autoplay.collectAsState(); val motion by core.store.motion.collectAsState(); val size by core.store.size.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(topEdge).padding(start = Edge, end = Edge, top = 16.dp, bottom = 24.dp)) {
-        Text("Profil", Modifier.padding(bottom = 16.dp).semantics { heading() }, style = Type.title)
+        Row(Modifier.padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Profil", Modifier.weight(1f).semantics { heading() }, style = Type.title)
+            Row(Modifier.press { nav.open("settings") }.background(c.tile).heightIn(min = 48.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+                Glyph(Icons.Tune, 20.dp); Text("Pengaturan", style = Type.strong)
+            }
+        }
         if (signed) Member() else Visitor()
 
         Section("Komunitas")
@@ -52,37 +44,6 @@ fun ProfileScreen() {
             BrandTile(Ribbon.Cobalt, onClick = { nav.open("party") }) { Corner(Icons.People, "Nonton bareng") }
             Tile(onClick = { nav.open("chat") }) { Corner(Icons.Chat, "Obrolan") }
             Tile(onClick = { nav.open("ranks") }) { Corner(Icons.Trophy, "Peringkat") }
-        }
-        Section("Tampilan")
-        Choices(listOf("system" to "Sistem", "light" to "Terang", "dark" to "Gelap"), theme) { core.store.setTheme(it) }
-        Text("Ukuran tampilan", Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp), style = Type.small, color = c.mute)
-        Choices(listOf("small" to "Kecil", "" to "Pas", "large" to "Besar"), size) { core.store.setSize(it) }
-        Setting("Gambar bergerak", "Banner dan avatar anggota Plus", motion, Modifier.padding(top = Gap)) { core.store.setMotion(!motion) }
-        Section("Pemutaran")
-        Setting("Lanjut otomatis", "Langsung putar episode berikutnya", auto) { core.store.setAutoplay(!auto) }
-        Section("Penyimpanan")
-        Posters()
-        if (signed) {
-            Spacer(Modifier.height(28.dp))
-            var sure by remember { mutableStateOf(false) }
-            Quiet("Keluar dari akun", Modifier.fillMaxWidth(), Icons.Exit) { sure = true }
-            if (sure) Ask("Keluar dari akun?", "Koleksi tetap ada di ponsel ini. Riwayat akun muncul lagi setelah kamu masuk.", { sure = false }) {
-                Action("Keluar", Modifier.fillMaxWidth(), color = c.coral, ink = if (c.night) c.deep else Color.White) { sure = false; core.logout() }
-                Quiet("Batal", Modifier.fillMaxWidth(), color = if (c.night) c.done else c.tile) { sure = false }
-            }
-        }
-        Row(Modifier.padding(top = 30.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.logo), null, Modifier.height(26.dp).aspectRatio(432f / 304f)); Note("Manify Anime ${BuildConfig.VERSION_NAME}")
-        }
-    }
-}
-
-@Composable
-private fun Setting(title: String, note: String, on: Boolean, modifier: Modifier = Modifier, flip: () -> Unit) {
-    Tile(modifier.fillMaxWidth().semantics(mergeDescendants = true) { role = Role.Switch; toggleableState = if (on) ToggleableState.On else ToggleableState.Off }, onClick = flip) {
-        Row(Modifier.padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) { Text(title, style = Type.strong); Note(note) }
-            Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = c.azure, checkedThumbColor = Color.White, uncheckedTrackColor = c.done, uncheckedThumbColor = c.mute, uncheckedBorderColor = c.done))
         }
     }
 }
@@ -162,20 +123,6 @@ private fun PlusLedger() {
             core.act("devcp/plus-purchases", json("user_id" to buyer.toInt(), "reference" to ref.trim())) { core.say("Pembelian dicatat"); ref = "" }
         }
         Quiet("Batal", Modifier.fillMaxWidth(), color = if (c.night) c.done else c.tile) { sure = false }
-    }
-}
-
-@Composable
-private fun Posters() {
-    val context = LocalContext.current; val scope = rememberCoroutineScope()
-    var size by remember { mutableLongStateOf(-1) }
-    suspend fun measure() { size = withContext(Dispatchers.IO) { runCatching { SingletonImageLoader.get(context).diskCache?.size ?: 0 }.getOrDefault(0) } }
-    LaunchedEffect(Unit) { measure() }
-    Tile(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text("Poster tersimpan", style = Type.strong); Note(if (size < 0) "Menghitung" else if (size < 1_000_000) "Kurang dari 1 MB" else "${size / 1_000_000} MB, paling banyak 80 MB") }
-            Text("Hapus", Modifier.press { scope.launch { withContext(Dispatchers.IO) { runCatching { SingletonImageLoader.get(context).diskCache?.clear() } }; measure() } }.padding(14.dp), style = Type.strong, color = c.link)
-        }
     }
 }
 

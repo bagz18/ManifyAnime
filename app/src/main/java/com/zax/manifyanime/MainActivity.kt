@@ -25,6 +25,7 @@ import com.zax.manifyanime.ui.ManifyTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     /** True while the app is shrunk to a floating video. */
@@ -38,14 +39,23 @@ class MainActivity : ComponentActivity() {
             field = value
             describe()
         }
-    /** Where the picture is on screen, so the floating window grows out of it. */
-    var frame: Rect? = null
-        set(value) {
-            if (field == value || floating.value) return
-            field = value; describe()
-        }
+    /**
+     * Where the picture itself is on screen, without the black beside it, so the floating window grows out of it.
+     * When its proportions differ from the window's, Android covers the window with a blank card first.
+     */
+    private var frame: Rect? = null
+    fun picture(space: Rect, shape: Float) {
+        if (floating.value || space.isEmpty || shape <= 0) return
+        val wide = minOf(space.width().toFloat(), space.height() * shape); val tall = wide / shape
+        val left = space.exactCenterX() - wide / 2; val top = space.exactCenterY() - tall / 2
+        val next = Rect(left.roundToInt(), top.roundToInt(), (left + wide).roundToInt(), (top + tall).roundToInt())
+        if (next != frame) { frame = next; describe() }
+    }
     private fun describe() { if (Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(shape().setAutoEnterEnabled(canFloat).build()) } }
-    private fun shape() = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).setSourceRectHint(frame)
+    private fun shape() = PictureInPictureParams.Builder().setSourceRectHint(frame).setAspectRatio(
+        // Android refuses anything flatter or taller than 2.39 to 1
+        frame?.takeIf { it.width() * 100 in it.height() * 42..it.height() * 239 }?.let { Rational(it.width(), it.height()) } ?: Rational(16, 9),
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,10 +83,10 @@ class MainActivity : ComponentActivity() {
     fun float() { if (canFloat) { leaving.value = true; if (runCatching { enterPictureInPictureMode(shape().build()) }.getOrDefault(false) != true) leaving.value = false } }
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (canFloat) leaving.value = true
-        // Newer phones shrink the app by themselves. Full screen is helped along, because the home screen has to turn first.
-        if (Build.VERSION.SDK_INT < 31 || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) float()
+        if (Build.VERSION.SDK_INT < 31) float()
     }
+    // Newer phones shrink the app by themselves and give no hint before, so the pause is the first sign.
+    override fun onPause() { super.onPause(); if (canFloat) leaving.value = true }
     override fun onResume() { super.onResume(); leaving.value = false }
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)

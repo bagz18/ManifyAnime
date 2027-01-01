@@ -41,7 +41,13 @@ tap 'text="Jelajah"|content-desc="Jelajah"' 30 || give 'beranda tidak muncul'
 # The full list first: a search typed over it must still load
 for n in $(seq 1 15); do words | grep -q ' judul"' && break; sleep 1; done
 tap 'class="android.widget.EditText"' || give 'kolom cari tidak ada'
-sleep 1; for bit in $query; do adb shell input text "$bit"; sleep 1.5; done; sleep 2
+# A busy emulator loses letters, so what was typed is read back
+wanted=$(echo "$query" | sed 's/ //g; s/%s/ /g')
+for n in 1 2 3 4; do
+  sleep 1; for bit in $query; do adb shell input text "$bit"; sleep 1.5; done; sleep 2
+  dump; grep -q "text=\"$wanted\"" ui.xml && break
+  say "terketik salah, diulang"; tap 'content-desc="Hapus tulisan"' 2; tap 'class="android.widget.EditText"' 3
+done
 adb shell dumpsys input_method | grep -q 'mInputShown=true' && { adb shell input keyevent KEYCODE_BACK; sleep 1; }
 shot 1-search
 tap "(text|content-desc)=\"$title\"" || give "tidak ditemukan: $title"

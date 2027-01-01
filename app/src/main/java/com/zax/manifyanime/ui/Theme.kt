@@ -45,11 +45,11 @@ data class Palette(
     val deep: Color = Color(0xFF06122B),
 )
 
-private val Day = Palette(
+internal val Day = Palette(
     night = false, tray = Color.White, tile = Color(0xFFEDF3FF), ink = Color(0xFF0A1430), mute = Color(0xFF51607F), link = Color(0xFF0B55D9),
     done = Color(0xFFCDE0FF), onDone = Color(0xFF0537C1), coral = Color(0xFFD12B3C),
 )
-private val Night = Palette(
+internal val Night = Palette(
     night = true, tray = Color(0xFF070B14), tile = Color(0xFF151D2E), ink = Color(0xFFEEF3FF), mute = Color(0xFF9DABC8), link = Color(0xFF84BEFF),
     done = Color(0xFF17315F), onDone = Color(0xFFB4D3FF), coral = Color(0xFFFF8088),
 )

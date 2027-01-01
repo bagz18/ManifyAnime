@@ -205,12 +205,12 @@ private fun Airing(a: Anime, today: Boolean) {
 }
 
 @Composable
-fun LibraryScreen() {
+fun LibraryScreen(first: String = "") {
     val core = Manify.core; val store = core.store; val nav = LocalNav.current; val gate = LocalGate.current
     val saved by store.saved.collectAsState(); val history by store.history.collectAsState()
     val kept by core.shelf.items.collectAsState(); val states by core.shelf.states.collectAsState(); val keeper = LocalKeeper.current
     FollowShelf()
-    var part by rememberSaveable { mutableStateOf(if (saved.isEmpty() && history.isNotEmpty()) "history" else "saved") }
+    var part by rememberSaveable { mutableStateOf(first.ifEmpty { if (saved.isEmpty() && history.isNotEmpty()) "history" else "saved" }) }
     LazyVerticalGrid(
         GridCells.Fixed(gridColumns), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(Gap), horizontalArrangement = Arrangement.spacedBy(Gap),

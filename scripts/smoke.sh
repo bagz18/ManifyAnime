@@ -32,6 +32,7 @@ look 1home 5
 tap Jadwal; look 2schedule 5
 tap Jelajah; look 3search 5
 tap Profil; look 4profile 4
+tap Pengaturan; look 4settings 3
 tap Koleksi; look 5library 2
 tap Beranda; sleep 2; tap Acak; look 6random 6
 adb shell pidof $pkg >/dev/null || { echo 'the app is no longer running'; bad=1; }

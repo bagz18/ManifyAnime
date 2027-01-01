@@ -26,9 +26,11 @@ class Store(context: Context) {
     val size = MutableStateFlow(prefs.getString("size", "").orEmpty())
     /** Whether the banners and pictures of Plus members may move. */
     val motion = MutableStateFlow(prefs.getBoolean("motion", true))
+    /** The quality chosen last, for example "720p". Nothing until someone chooses. */
+    val start = MutableStateFlow(firstQuality())
     var quality: String
-        get() = prefs.getString("quality", "").orEmpty()
-        set(v) = prefs.edit().putString("quality", v).apply()
+        get() = start.value
+        set(v) { start.value = v; prefs.edit().putString("quality", v).apply() }
     var migrated: Boolean
         get() = prefs.getBoolean("migrated", false)
         set(v) = prefs.edit().putBoolean("migrated", v).apply()
@@ -46,6 +48,11 @@ class Store(context: Context) {
         }
     }
 
+    /** Older versions went by the size of the screen. With 0.4.0 everyone begins at the usual quality once, and every choice after that is kept. */
+    private fun firstQuality(): String {
+        if (!prefs.getBoolean("usual", false)) prefs.edit().remove("quality").putBoolean("usual", true).apply()
+        return prefs.getString("quality", "").orEmpty()
+    }
     private fun read(key: String) = runCatching { JSONObject(prefs.getString(key, "{}")!!) }.getOrDefault(JSONObject())
     private fun write(key: String, value: JSONObject) = prefs.edit().putString(key, value.toString()).apply()
 

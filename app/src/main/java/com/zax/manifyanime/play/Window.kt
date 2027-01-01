@@ -1,8 +1,6 @@
 package com.zax.manifyanime.play
 
 import android.content.Context
-import android.graphics.Rect
-import android.view.TextureView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -24,8 +22,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -34,7 +30,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.lerp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.zax.manifyanime.MainActivity
@@ -130,11 +125,9 @@ private fun BoxScope.Window(p: Playback, theater: Theater, activity: MainActivit
                 }
                 .clickable(onClickLabel = "Perbesar") { nav.open("watch", p.item.toJson().toString()) })
                 .semantics { contentDescription = "Video $name" }
-                .onGloballyPositioned { val r = it.boundsInWindow(); activity.frame = Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt()) },
+                .reports(p, activity),
         ) {
-            AndroidView(
-                { TextureView(it).also(p.player::setVideoTextureView) }, Modifier.align(Alignment.Center).aspectRatio(p.shape, p.shape < 16f / 9f), onRelease = { p.player.clearVideoTextureView(it) },
-            )
+            Picture(p, Modifier.fillMaxSize(), soft = true)
             if (!floating && f > .9f) {
                 val ground = Color.Black.copy(.58f); val spot = Modifier.padding(6.dp)
                 IconAction(Icons.Close, "Tutup video", spot.align(Alignment.TopEnd), ground, Color.White, 36.dp, 15.dp) { theater.close() }

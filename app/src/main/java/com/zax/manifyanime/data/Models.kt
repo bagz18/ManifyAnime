@@ -191,6 +191,11 @@ data class Stream(val url: String, val quality: String, val format: String, val 
 /** One entry per quality, sharpest first, however many hosts offer it. */
 fun qualities(all: List<Stream>): List<String> = all.sortedByDescending { it.lines }.map { it.quality }.distinct()
 
+/** The quality everyone starts with until they choose another. It starts quickly and is easy on data. */
+const val USUAL = 480
+/** What a start can be set to, and what people call it. */
+val STARTS = listOf(360 to "hemat", 480 to "bawaan", 720 to "HD", 1080 to "Full HD")
+
 /**
  * The best source for a wish. The same quality comes first, then the nearest lower one, then a higher one.
  * Among equals a host that caused [trouble] lately waits behind the others, and sources in [dead] are out.

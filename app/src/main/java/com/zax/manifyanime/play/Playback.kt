@@ -23,8 +23,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.session.MediaSession
@@ -45,6 +47,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import kotlin.math.abs
 
@@ -76,14 +79,30 @@ private object Brisk : DefaultLoadErrorHandlingPolicy() {
         if (refusal(info.exception) != null) C.TIME_UNSET else super.getRetryDelayMsFor(info)
 }
 
+/** One picture on screen and how much of it shows. */
+data class Layer(val player: ExoPlayer, val alpha: Float)
+
 /** One viewing session: sources, progress, the next episode and watch-party sync. Lives as long as the player screen. */
 @OptIn(UnstableApi::class)
 @Stable
 class Playback(private val context: Context, private val core: Core, parent: CoroutineScope, first: Watch) : Player.Listener {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
-    val player: ExoPlayer = ExoPlayer.Builder(context)
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-        .setHandleAudioBecomingNoisy(true).build()
+    private val sound = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
+    /** Only the player that is heard asks for the sound. A little less than usual has to be loaded before it starts. */
+    private fun build(heard: Boolean) = ExoPlayer.Builder(context).setAudioAttributes(sound, heard).setHandleAudioBecomingNoisy(heard)
+        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(50_000, 50_000, 700, 1_500).build()).build()
+    /** The one in charge. It is replaced by another when the quality changes. */
+    var player by mutableStateOf(build(true)); private set
+    /** Gets the new quality ready, unseen and unheard, while the other one plays on. */
+    private var heir by mutableStateOf<ExoPlayer?>(null)
+    /** Still visible underneath until the new picture has come through by [fade]. */
+    private var elder by mutableStateOf<ExoPlayer?>(null)
+    private var fade by mutableFloatStateOf(1f)
+    /** The lowest first. A picture that is fully clear would not be drawn at all, so a waiting one keeps a trace. */
+    val layers: List<Layer> get() = listOfNotNull(elder?.let { Layer(it, 1f) }, Layer(player, if (elder != null) fade.coerceAtLeast(.004f) else 1f), heir?.let { Layer(it, .004f) })
+    /** The quality that is being made ready, empty most of the time. */
+    var turning by mutableStateOf(""); private set
+    private var change: Job? = null
     /** Lets headphones and the floating window play and pause. */
     private val session = MediaSession.Builder(context, player).setId("manify-${SystemClock.elapsedRealtimeNanos()}").build()
 
@@ -141,7 +160,7 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
     /** A saved copy on the phone plays first, which costs no data and works without a connection. [online] passes it over. */
     fun open(next: Watch, online: Boolean = false) {
         save(true)
-        job?.cancel()
+        job?.cancel(); change?.cancel()
         player.stop(); player.clearMediaItems()
         item = next; streams = emptyList(); active = 0; dead.clear(); started = false; waiting = true; stepped = false; lost = false; fault = 0
         savedAt = -1; sentAt = -1; buffered = 0
@@ -165,25 +184,26 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
      * So the phone goes by its own name first. [pose] uses the suggested one, for a host that insists on it.
      */
     private fun load(index: Int, at: Long, hls: Boolean = false, pose: Boolean = false) {
-        val s = streams[index]
+        change?.cancel()
         active = index; asHls = hls; posed = pose; waiting = true; phase = Phase.Loading; since = SystemClock.elapsedRealtime()
+        player.setMediaSource(source(streams[index], hls, pose), at.coerceAtLeast(0))
+        player.setPlaybackSpeed(speed)
+        player.playWhenReady = wants && !asleep
+        player.prepare()
+    }
+    private fun source(s: Stream, hls: Boolean, pose: Boolean): MediaSource {
         val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(12_000).setReadTimeoutMs(20_000)
         if (pose) http.setUserAgent(s.agent)
         http.setDefaultRequestProperties(s.manners)
         val media = MediaItem.Builder().setUri(Uri.parse(s.url)).setMimeType(if (hls) MimeTypes.APPLICATION_M3U8 else mimeOf(s.url, s.format))
             .setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).setArtist("Episode ${item.number}").setArtworkUri(item.poster.takeIf { it.isNotEmpty() }?.let(Uri::parse)).build()).build()
-        player.setMediaSource(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)).setLoadErrorHandlingPolicy(Brisk).createMediaSource(media), at.coerceAtLeast(0))
-        player.setPlaybackSpeed(speed)
-        player.playWhenReady = wants && !asleep
-        player.prepare()
+        return DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)).setLoadErrorHandlingPolicy(Brisk).createMediaSource(media)
     }
 
-    /** What to aim for: the quality chosen before, or else no more lines than this screen can show. */
+    /** What to aim for: the quality chosen before, or else the usual one. */
     private fun wish(all: List<Stream>): Int {
         val asked = core.store.quality
-        all.firstOrNull { it.quality == asked }?.let { return it.lines }
-        val side = context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
-        return if (asked.isNotEmpty()) asked.filter { it.isDigit() }.toIntOrNull() ?: side else side.coerceAtLeast(480)
+        return all.firstOrNull { it.quality == asked }?.lines ?: asked.filter { it.isDigit() }.toIntOrNull() ?: USUAL
     }
     private fun best() = pick(streams, aim, dead, troubled()) ?: 0
     private fun troubled(): Set<String> { val now = SystemClock.elapsedRealtime(); return trouble.filterValues { now - it < 600_000 }.keys }
@@ -201,8 +221,92 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
     fun retry() = open(now())
     private fun now() = item.copy(seconds = (position / 1000).toInt(), length = (duration / 1000).toInt())
     fun choose(quality: String) {
-        aim = streams.firstOrNull { it.quality == quality }?.lines ?: return
-        core.store.quality = quality; dead.clear(); load(best(), position)
+        val lines = streams.firstOrNull { it.quality == quality }?.lines ?: return
+        core.store.quality = quality; aim = lines; dead.clear(); change?.cancel()
+        // With nothing running there is nothing to keep, and the last seconds are not worth the trouble.
+        if (phase != Phase.Ready || duration - position < 8_000) load(best(), position)
+        else if (quality != this.quality) change = scope.launch { relay(quality) }
+    }
+
+    /** Gets [quality] ready behind the running picture and lets it take over at the same moment, so nothing stops and the picture simply turns sharper, or softer. */
+    private suspend fun relay(quality: String) {
+        turning = quality
+        val tried = mutableSetOf<Int>(); var mine: ExoPlayer? = null
+        try {
+            while (true) {
+                val index = pick(streams, aim, tried, troubled())?.takeIf { streams[it].quality == quality } ?: break
+                tried += index
+                for (pose in if (streams[index].agent != null) listOf(false, true) else listOf(false)) {
+                    val next = build(false); mine = next; heir = next
+                    if (ready(next, source(streams[index], false, pose))) { mine = null; takeOver(next, index, pose); return }
+                    val refused = refusal(next.playerError?.cause) != null
+                    heir = null; mine = null; next.release()
+                    if (!refused) break
+                }
+                trouble[streams[index].host] = SystemClock.elapsedRealtime()
+            }
+            core.say("$quality belum bisa dimuat. Tetap di ${this.quality}.")
+        } finally { mine?.let { if (heir === it) heir = null; it.release() }; turning = "" }
+    }
+
+    /** True once [next] runs in step with the picture on screen, or stands on the same frame when that one is paused. */
+    private suspend fun ready(next: ExoPlayer, source: MediaSource): Boolean {
+        val pace = player.playbackParameters.speed; var lead = 2_000L; var seen = false
+        fun goal() = player.currentPosition + if (player.isPlaying) (lead * pace).toLong() else 0L
+        next.addListener(object : Player.Listener { override fun onRenderedFirstFrame() { seen = true } })
+        next.volume = 0f; next.setPlaybackSpeed(pace); next.setMediaSource(source, goal()); next.prepare()
+        val end = SystemClock.elapsedRealtime() + 30_000
+        while (SystemClock.elapsedRealtime() < end) {
+            if (next.playerError != null || next.playbackState == Player.STATE_ENDED) return false
+            if (next.playbackState != Player.STATE_READY) { delay(25); continue }
+            val gap = next.currentPosition - player.currentPosition
+            if (!player.isPlaying) {
+                if (abs(gap) < 40) { withTimeoutOrNull(900) { while (!seen) delay(15) }; return true }
+                next.seekTo(player.currentPosition); delay(25); continue
+            }
+            // That moment has gone by, or the person jumped elsewhere: aim again, further ahead.
+            if (gap < 60 || gap > lead * pace + 3_000) { lead = (lead * 17 / 10).coerceAtMost(14_000); next.seekTo(goal()); delay(25); continue }
+            if (gap > 150) { delay(((gap - 110) / pace).toLong().coerceIn(10, 200)); continue }
+            next.playWhenReady = true
+            val from = next.currentPosition
+            if (withTimeoutOrNull(1_500) { while (!next.isPlaying || next.currentPosition < from + 60) delay(10); true } != null && inStep(next, pace)) {
+                withTimeoutOrNull(900) { while (!seen) delay(15) }
+                return true
+            }
+            next.playWhenReady = false
+        }
+        return false
+    }
+    /** Closes the last few hundredths of a second while nobody sees or hears it. */
+    private suspend fun inStep(next: ExoPlayer, pace: Float): Boolean {
+        repeat(8) {
+            if (!player.isPlaying || !next.isPlaying) return false
+            val off = next.currentPosition - player.currentPosition
+            if (abs(off) <= 40 * pace) return true
+            val time = (abs(off) * 5 / pace).toLong().coerceIn(150, 900)
+            next.setPlaybackSpeed(pace * (1 - off / (time * pace)).coerceIn(.75f, 1.25f)); delay(time); next.setPlaybackSpeed(pace); delay(120)
+        }
+        return false
+    }
+    private fun takeOver(next: ExoPlayer, index: Int, pose: Boolean) {
+        val old = player
+        old.removeListener(this)
+        next.playWhenReady = old.playWhenReady
+        fade = 0f; elder = old; heir = null; player = next
+        active = index; posed = pose; asHls = false
+        next.addListener(this); session.player = next
+        playing = next.isPlaying; waiting = next.playbackState == Player.STATE_BUFFERING; onVideoSizeChanged(next.videoSize)
+        trouble.remove(streams[index].host)
+        // The sound changes hands first: the old one gives it up, or Android would pause it.
+        old.setAudioAttributes(sound, false); old.setHandleAudioBecomingNoisy(false)
+        next.setAudioAttributes(sound, true); next.setHandleAudioBecomingNoisy(true)
+        scope.launch {
+            try {
+                for (i in 1..6) { next.volume = i / 6f; old.volume = 1 - i / 6f; delay(18) }
+                val begin = SystemClock.uptimeMillis()
+                while (fade < 1f) { val t = ((SystemClock.uptimeMillis() - begin) / 650f).coerceIn(0f, 1f); fade = t * t * (3 - 2 * t); delay(12) }
+            } finally { next.volume = 1f; fade = 1f; if (elder === old) elder = null; old.release() }
+        }
     }
 
     fun toggle() {
@@ -280,7 +384,7 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
         core.store.suggest(item.anime, if (done) detail?.beside(item.episode, 1) else null)
     }
 
-    fun sleep() { asleep = true; resumeLater = player.playWhenReady; player.pause(); save(true) }
+    fun sleep() { change?.cancel(); asleep = true; resumeLater = player.playWhenReady; player.pause(); save(true) }
     fun wake() {
         if (!asleep) return
         asleep = false
@@ -331,7 +435,7 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
         if (following) part()
         job?.cancel()
         player.removeListener(this); session.release(); player.release()
-        scope.cancel()
+        scope.cancel() // what is still waiting or fading releases itself
     }
 
     private companion object {

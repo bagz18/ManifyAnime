@@ -116,10 +116,11 @@ class FakeTransport(private val context: Context) : Transport {
         val video = "https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4"
         // The watch party episode is a segmented stream, so both kinds of source are played.
         if (episode == 8_240_005) return listOf(Stream("https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8", "Otomatis", "hls", emptyMap()))
-        // The first address is dead on purpose: playback must move on by itself.
+        // The first address of the usual quality is dead on purpose: playback must move on by itself, to the same quality elsewhere.
+        val dead = "https://storage.googleapis.com/exoplayer-test-media-0/missing.mp4"
         return listOf(
-            Stream("https://storage.googleapis.com/exoplayer-test-media-0/missing.mp4", "1080p", "mp4", emptyMap()), Stream(video, "720p", "mp4", mapOf("Referer" to "https://example.com/"), 62),
-            Stream("$video?c", "720p", "mp4", emptyMap(), 62), Stream("$video?b", "360p", "mp4", emptyMap(), 62), Stream("$video?d", "360p", "mp4", emptyMap(), 62),
+            Stream(dead, "1080p", "mp4", emptyMap()), Stream(video, "720p", "mp4", mapOf("Referer" to "https://example.com/"), 62),
+            Stream("$video?c", "720p", "mp4", emptyMap(), 62), Stream("$dead?480", "480p", "mp4", emptyMap(), 62), Stream("$video?e", "480p", "mp4", emptyMap(), 62), Stream("$video?b", "360p", "mp4", emptyMap(), 62), Stream("$video?d", "360p", "mp4", emptyMap(), 62),
         )
     }
 }
