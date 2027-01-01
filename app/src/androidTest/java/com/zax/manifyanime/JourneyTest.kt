@@ -397,7 +397,12 @@ class JourneyTest {
         // Nara says something and is done, Sekar writes on
         fake.types("global", 2); fake.types("global", 4); fake.arrive("global", json("type" to "new_message", "data" to fake.says(60, 4, "Jam delapan malam, ya"))); label("Sekar sedang mengetik"); see("Jam delapan malam"); shot("99b-chat-pop", 300)
         // Looked up afresh, because the system likes to hand out what it remembers
+        // (the same pages at night follow below)
         until("nobody writes for ever") { nodes().none { it.contentDescription?.toString() == "Sekar sedang mengetik" } }; shot("99c-chat-quiet", 300)
+
+        tools.runOnMainSync { Manify.core.store.setTheme("dark") }; fake.types("global", 2); fake.types("global", 4); shot("99d-night-chat", 900); back()
+        shot("99e-night-profile", 900); tap("Peringkat"); see("Level 15"); shot("99f-night-ranks", 2200); tap("Arga"); see("Kirim pesan"); shot("99g-night-card", 1500); tap("Kirim pesan"); see("Siap"); shot("99h-night-direct", 1500); back(); back()
+        tap("Teman"); see("3 teman"); shot("99i-night-friends", 1500)
     }
 
     /** The video comes along: in a window on other pages, and floating outside the app, always as a picture and nothing else. Then it is kept on the phone. */
@@ -465,7 +470,8 @@ class JourneyTest {
         fun stops(tag: String) {
             shot("$tag-1home", 2500); swipe(.6); swipe(.4); shot("$tag-2home", 1800); tab("Jadwal"); shot("$tag-3schedule", 1500)
             tab("Beranda"); repeat(5) { swipe(-.5) }; tap("Lanjut episode 12"); playing(); shot("$tag-5player", 1000); back(); shot("$tag-7window", 900); press("Tutup video")
-            tab("Koleksi"); tap(frieren); see("skor"); shot("$tag-4detail", 1800); tab("Profil"); shot("$tag-6profile", 1200); tap("Pengaturan"); shot("$tag-8settings", 1200); swipe(.6); shot("$tag-9settings"); tab("Beranda")
+            tab("Koleksi"); tap(frieren); see("skor"); shot("$tag-4detail", 1800); tab("Profil"); shot("$tag-6profile", 1200); tap("Pengaturan"); shot("$tag-8settings", 1200); swipe(.6); shot("$tag-9settings"); back()
+            tap("Peringkat"); see("Level 15"); shot("$tag-aranks", 2200); tap("Arga"); see("Kirim pesan"); shot("$tag-bcard", 1500); back(); back(); tap("Teman, 1 permintaan"); see("Ingin berteman"); shot("$tag-cfriends", 1500); tab("Beranda")
         }
         try {
             shell("wm size 720x1280"); shell("wm density 320"); pause(2000)
