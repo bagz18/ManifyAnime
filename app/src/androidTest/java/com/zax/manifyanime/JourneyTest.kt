@@ -133,7 +133,10 @@ class JourneyTest {
     private fun face(name: String): Rect { val n = see(name).visibleBounds; val side = phone.displayWidth / 22; val x = n.left - phone.displayWidth / 14; val y = n.bottom; return Rect(x - side / 2, y - side / 2, x + side / 2, y + side / 2) }
     private fun swipe(share: Double, steps: Int = 80) { val x = phone.displayWidth / 2; val y = (phone.displayHeight * if (share > 0) .74 else .34).toInt(); phone.swipe(x, y, x, (y - phone.displayHeight * share).toInt(), steps); pause(550) }
     /** Slowly down the page, then back up, so nothing is flung past. */
-    private fun scrollTo(text: String) { for (share in List(18) { .36 } + List(18) { -.36 }) { if (phone.hasObject(By.textContains(text))) return; swipe(share, 150) }; see(text, 1000) }
+    private fun scrollTo(text: String) {
+        for (share in List(18) { .36 } + List(18) { -.36 }) { if (phone.hasObject(By.textContains(text)) || nodes().any { it.text?.contains(text) == true }) return; swipe(share, 90) }
+        see(text, 1000)
+    }
     /** Keeps a picture of what was on screen when a step went wrong. */
     private fun lost(what: String): Nothing { shot("99-lost", 0); throw AssertionError(what) }
 
