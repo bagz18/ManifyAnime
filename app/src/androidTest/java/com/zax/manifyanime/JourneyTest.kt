@@ -237,7 +237,16 @@ class JourneyTest {
         start(signed = true, theme = "dark"); fake.host("playing", 300_000)
         tap("Nonton bareng"); see("Ruang aktif"); type("kp-7xk2qd"); see("KP-7XK2QD"); tap("Gabung")
         playing(); see("Ikuti host"); shot("80-party")
-        fun near(what: String) { val end = SystemClock.uptimeMillis() + 12_000; var gap = 99L; while (SystemClock.uptimeMillis() < end) { gap = fake.hostAt() / 1000 - time(); if (gap in -4..4) return; pause(500) }; lost("$what: ${gap}s away from the host") }
+        // Reading the clock off the screen can take many seconds on a busy emulator, so the host's time is taken on both sides of it.
+        fun near(what: String) {
+            val end = SystemClock.uptimeMillis() + 30_000; var seen = ""
+            while (SystemClock.uptimeMillis() < end) {
+                val before = fake.hostAt() / 1000; val shown = time(); val after = fake.hostAt() / 1000
+                if (shown in before - 4..after + 4) return
+                seen = "guest at $shown, host from $before to $after"; pause(500)
+            }
+            lost("$what: $seen")
+        }
         fun shows(control: String, what: String) { val end = SystemClock.uptimeMillis() + 14_000; while (SystemClock.uptimeMillis() < end) { controls(); if (phone.hasObject(By.desc(control))) return; pause(400) }; lost(what) }
         near("after joining")
         fake.host("paused"); shows("Putar", "the host paused, the guest did not")
