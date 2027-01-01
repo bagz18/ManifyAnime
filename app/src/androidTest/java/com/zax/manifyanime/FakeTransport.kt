@@ -11,7 +11,7 @@ import org.json.JSONObject
 import java.util.Collections
 
 /** Stands in for the server: real catalogue data from a capture, invented people, and nothing is ever sent out. */
-class FakeTransport(private val context: Context) : Transport {
+class FakeTransport(private val context: Context) : Transport, Wire {
     val posted: MutableList<Pair<String, JSONObject>> = Collections.synchronizedList(mutableListOf())
     var keys = 4
     val opened: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
@@ -29,6 +29,33 @@ class FakeTransport(private val context: Context) : Transport {
     private fun list(vararg o: JSONObject) = JSONArray().apply { o.forEach { put(it) } }
 
     private val people = listOf("Arga", "Sekar", "Dimas", "Nara", "Raka")
+
+    // Open lines, by room. What a test lets arrive goes straight to whoever is listening.
+    private val lines = java.util.concurrent.ConcurrentHashMap<String, (JSONObject?) -> Unit>()
+    val told: MutableList<JSONObject> = Collections.synchronizedList(mutableListOf())
+    override fun open(room: String, ticket: String, hear: (JSONObject?) -> Unit): Line {
+        lines[room] = hear; hear(json("type" to "connected", "room" to room, "online_count" to 3))
+        return object : Line { override fun say(message: JSONObject) { told += message }; override fun close() { lines.remove(room, hear) } }
+    }
+    fun listening(room: String) = lines.containsKey(room)
+    fun arrive(room: String, m: JSONObject) { (lines[room] ?: error("nobody listens to $room")).invoke(m) }
+    fun types(room: String, who: Int, on: Boolean = true) = arrive(room, json("type" to "typing", "room" to room, "on" to on, "user" to json("id" to who, "name" to people[who - 1], "avatar_url" to if (who == 2) MOVING else "", "is_premium" to (who == 2))))
+
+    // Friends, as the signed-in Raka (5) knows them
+    private val friends = linkedSetOf(4, 1); private val incoming = linkedSetOf(2); private val outgoing = linkedSetOf(3)
+    private fun bond(id: Int) = if (id == 1) json("points" to 210, "level" to 3, "name" to "Akrab", "from" to 150, "next" to 400, "messages" to 96, "together" to 3, "anime" to 12, "days" to 41)
+        else json("points" to 52, "level" to 2, "name" to "Teman nonton", "from" to 40, "next" to 150, "messages" to 14, "together" to 0, "anime" to 4, "days" to 9)
+    private fun person(id: Int) = json(
+        "id" to id, "name" to people[id - 1], "username" to people[id - 1].lowercase(), "tag" to "#0000$id", "avatar_url" to if (id == 2) MOVING else "", "level" to 35 - id * 4, "is_premium" to (id == 2 || id == 5), "role" to "user", "online" to (id == 1),
+        "comment_bg" to if (id == 2) MOVING else JSONObject.NULL, "bio" to if (id == 1) "Penggemar anime petualangan. Ajak nobar kapan saja." else "", "total_anime_watched" to 96 - id * 7, "total_minutes_watched" to 30_000 / id,
+        "relation" to when (id) { 5 -> "self"; in friends -> "friends"; in incoming -> "incoming"; in outgoing -> "requested"; else -> "none" }, "affinity" to if (id in friends) bond(id) else JSONObject.NULL,
+    )
+    fun letter(id: Int, from: Int, to: Int, text: String, at: String, read: Boolean = false) = json("id" to id, "sender_id" to from, "receiver_id" to to, "sender_name" to people[from - 1], "sender_avatar" to "", "text" to text, "created_at" to at, "is_read" to if (read) 1 else 0)
+    val letters: MutableList<JSONObject> = Collections.synchronizedList(mutableListOf(
+        letter(1, 4, 5, "Makasih rekomendasinya kemarin", "2026-12-30 20:00:00", true), letter(2, 1, 5, "Sudah nonton Frieren episode 12?", "2026-12-31 08:00:00", true), letter(3, 5, 1, "Sudah, bagus banget. Kamu sampai mana?", "2026-12-31 08:02:00", true),
+        letter(4, 1, 5, "Baru episode 9, jangan spoiler ya", "2026-12-31 08:03:00"), letter(5, 1, 5, "Yuk nonton bareng One Piece bersamaku!\n[WATCH_PARTY:KP-7XK2QD|824|One Piece|5|https://api-anime.zax.biz.id/keiplay/v1/storage/posters/one-piece-OreGjicNb0Fh.webp]", "2026-12-31 08:05:00"),
+    ))
+    private fun between(o: JSONObject, a: Int) = o.getInt("sender_id") == a || o.getInt("receiver_id") == a
     private fun message(id: Int, who: Int, text: String, at: String, reply: String? = null) = json(
         "id" to id, "user_id" to who, "username" to people[who - 1].lowercase(), "display_name" to people[who - 1], "text" to text, "created_at" to at,
         "reply_to_text" to reply, "reply_to_username" to reply?.let { "Dimas" }, "is_system" to 0, "level" to 10 + who,
@@ -57,12 +84,26 @@ class FakeTransport(private val context: Context) : Transport {
         wire(120)
         if (offline) throw java.io.IOException("no network")
         val path = route.substringBefore('?')
-        if (method == "DELETE") { removed += path; comments.removeAll { path == "anime/1971/comments/${it.getInt("id")}" }; return ok() }
+        if (method == "DELETE") { path.removePrefix("friends/").toIntOrNull()?.let { friends -= it; incoming -= it; outgoing -= it }; chat.removeAll { path == "chat/messages/${it.getInt("id")}" }; removed += path; comments.removeAll { path == "anime/1971/comments/${it.getInt("id")}" }; return ok() }
         if (body != null) posted += path to JSONObject(body.toString())
         return when {
             path.endsWith("/react") && body != null -> body.getString("emoji").let { e -> ok("reactions" to json(e to 1, "🔥" to 2), "my_reactions" to JSONArray(listOf(e))) }
             path.endsWith("/comments") && body != null -> comment(90 + posted.size, 5, body.getString("content"), "2027-01-01 08:00:00", body.optInt("parent_id")).also { comments.add(0, it) }.let { ok("data" to it) }
             path == "home" || path == "schedule" || path == "genres" -> asset(path)
+            path == "auth/ws-ticket" -> ok("ticket" to "test")
+            path == "friends" -> json("status" to "success", "friends" to JSONArray(friends.map(::person)), "incoming" to JSONArray(incoming.map(::person)), "outgoing" to JSONArray(outgoing.map(::person)))
+            path == "friends/add" -> { val id = body!!.optInt("friend_id").takeIf { it > 0 } ?: (people.indexOfFirst { it.equals(body.optString("friend_tag").substringBefore('#'), true) } + 1); if (id <= 0) throw Told("Pengguna tidak ditemukan."); outgoing += id; ok("message" to "Permintaan pertemanan terkirim ke ${people[id - 1]}.") }
+            path.startsWith("friends/") && path.endsWith("/accept") -> { val id = path.split('/')[1].toInt(); incoming -= id; friends += id; ok("message" to "Sekarang kamu berteman dengan ${people[id - 1]}!") }
+            path.startsWith("users/") && path.endsWith("/profile") -> ok("data" to person(path.split('/')[1].toInt()))
+            path.startsWith("users/") && path.endsWith("/presence") -> ok("data" to json("online" to (path.split('/')[1] == "1"), "last_seen_at" to System.currentTimeMillis() - 7_200_000))
+            path == "messages/conversations" -> ok("conversations" to JSONArray((listOf(999_999) + letters.map { if (it.getInt("sender_id") == 5) it.getInt("receiver_id") else it.getInt("sender_id") }.distinct()).map { id ->
+                val last = letters.lastOrNull { between(it, id) }
+                (if (id == 999_999) json("id" to id, "display_name" to "Admin & CS KeiPlay", "is_premium" to true, "role" to "cs", "avatar_url" to "", "last_message" to "Halo!") else person(id).put("display_name", people[id - 1]).put("last_message", last!!.getString("text")))
+                    .put("last_message_at", last?.getString("created_at") ?: JSONObject.NULL).put("unread_count", letters.count { it.getInt("sender_id") == id && it.getInt("is_read") == 0 })
+            }))
+            path == "messages/direct" && body == null -> { val id = Regex("user_id=(\\d+)").find(route)!!.groupValues[1].toInt(); letters.filter { it.getInt("sender_id") == id }.forEach { it.put("is_read", 1) }; ok("messages" to JSONArray(letters.filter { between(it, id) })) }
+            path == "messages/direct" -> { wire(700); val m = letter(100 + letters.size, 5, body!!.getInt("receiver_id"), body.getString("text"), java.time.Instant.now().toString()); letters += m; ok("data" to m) }
+            path == "chat/messages" && body != null -> { wire(500); val m = message(100 + chat.size, 5, body.getString("text"), java.time.Instant.now().toString(), chat.firstOrNull { it.getInt("id") == body.optInt("reply_to_id") }?.getString("text")); chat += m; ok("message" to m) }
             path == "catalog" -> {
                 val q = Regex("[?&]q=([^&]*)").find(route)?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it, "UTF-8") }.orEmpty()
                 val home = asset("home").getJSONObject("data")
@@ -71,12 +112,7 @@ class FakeTransport(private val context: Context) : Transport {
             }
             path.endsWith("/comments") -> ok("data" to JSONArray(comments.map { JSONObject(it.toString()) }))
             path.startsWith("anime/") && body == null -> detail(path.removePrefix("anime/").toInt())
-            path == "chat/messages" && body == null -> json("success" to true, "online_count" to 3, "messages" to list(
-                message(1, 3, "Siapa yang mau nobar One Piece malam ini?", "2026-12-31 09:01:00"), message(2, 2, "Aku ikut, kirim kodenya ya", "2026-12-31 09:03:00"),
-                message(3, 5, "Gas, aku bawa camilan", "2026-12-31 09:04:00", "Siapa yang mau nobar One Piece malam ini?"), message(4, 4, "Episode terbaru Frieren bikin diam sebentar", "2026-12-31 10:20:00"), message(5, 4, "Musiknya juga juara", "2026-12-31 10:21:00").put("is_premium", true).put("comment_bg", MOVING),
-                // A real sticker, and codes that must never be read out as they are
-                message(6, 1, "[STICKER_U:fab894831404f63a8d2952c2494edbbf8318dea434ad9d0483fbe5400f065b09]", "2026-12-31 10:30:00"), message(7, 1, "[GIVEAWAY_KP:7]", "2026-12-31 10:31:00").put("is_system", 1),
-            ))
+            path == "chat/messages" -> json("success" to true, "online_count" to 3, "messages" to JSONArray(chat.map { JSONObject(it.toString()) }))
             path == "leaderboard" -> ok("data" to JSONArray().apply { people.forEachIndexed { i, n -> put(json("rank" to i + 1, "user_id" to i + 1, "username" to n, "level" to 31 - i * 4, "score_label" to if ("donor" in route) "${9 - i}x Plus" else "Level ${31 - i * 4}")) } })
             path == "watch-parties" && body == null -> ok("data" to list(json("party_code" to "KP-7XK2QD", "host_name" to "Dimas", "anime_id" to 824, "anime_title" to "One Piece", "poster_url" to "https://api-anime.zax.biz.id/keiplay/v1/storage/posters/one-piece-OreGjicNb0Fh.webp", "episode_id" to 8_240_005, "episode_number" to 5)))
             path == "watch-parties" -> ok("party_code" to "KP-AB34CD")
@@ -88,6 +124,14 @@ class FakeTransport(private val context: Context) : Transport {
             else -> throw Told("Tidak ada data uji untuk $route")
         }
     }
+
+    private val chat: MutableList<JSONObject> = Collections.synchronizedList(mutableListOf(
+        message(1, 3, "Siapa yang mau nobar One Piece malam ini?", "2026-12-31 09:01:00"), message(2, 2, "Aku ikut, kirim kodenya ya", "2026-12-31 09:03:00"),
+        message(3, 5, "Gas, aku bawa camilan", "2026-12-31 09:04:00", "Siapa yang mau nobar One Piece malam ini?"), message(4, 4, "Episode terbaru Frieren bikin diam sebentar", "2026-12-31 10:20:00"), message(5, 4, "Musiknya juga juara", "2026-12-31 10:21:00").put("is_premium", true).put("comment_bg", MOVING),
+        // A real sticker, and codes that must never be read out as they are
+        message(6, 1, "[STICKER_U:fab894831404f63a8d2952c2494edbbf8318dea434ad9d0483fbe5400f065b09]", "2026-12-31 10:30:00"), message(7, 1, "[GIVEAWAY_KP:7]", "2026-12-31 10:31:00").put("is_system", 1),
+    ))
+    fun says(id: Int, who: Int, text: String) = message(id, who, text, java.time.Instant.now().toString())
 
     /** In the shape the server has used since comments learned feelings. */
     private fun comment(id: Int, who: Int, text: String, at: String, parent: Int = 0, vararg more: Pair<String, Any?>) = json(

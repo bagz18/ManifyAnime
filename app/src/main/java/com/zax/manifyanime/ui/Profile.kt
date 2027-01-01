@@ -3,6 +3,7 @@ package com.zax.manifyanime.ui
 import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -10,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
@@ -40,10 +42,17 @@ fun ProfileScreen() {
         if (signed) Member() else Visitor()
 
         Section("Komunitas")
-        Bento(Trays.trio) {
+        val unread = waiting(); val friends = if (signed) load(FRIENDS, 60_000).body else null
+        Bento(Trays.people) {
             BrandTile(Ribbon.Cobalt, onClick = { nav.open("party") }) { Corner(Icons.People, "Nonton bareng") }
             Tile(onClick = { nav.open("chat") }) { Corner(Icons.Chat, "Obrolan") }
             Tile(onClick = { nav.open("ranks") }) { Corner(Icons.Trophy, "Peringkat") }
+            Tile(onClick = { nav.open("friends") }) {
+                val some = friends?.rows("friends").orEmpty().map { Person.of(it) }; val asking = friends?.rows("incoming").orEmpty().size
+                Corner(Icons.Befriend, if (asking > 0) "Teman, $asking permintaan" else "Teman")
+                Row(Modifier.align(Alignment.TopEnd).padding(top = 11.dp, end = 11.dp), horizontalArrangement = Arrangement.spacedBy((-11).dp)) { some.take(3).forEach { p -> Box(Modifier.clip(CircleShape).background(c.tile).padding(2.dp)) { Avatar(p.avatar, p.name, 32.dp, plus = p.plus) } } }
+            }
+            Tile(color = if (unread > 0) c.done else c.tile, onClick = { nav.open("inbox") }) { Corner(Icons.Mail, if (unread > 0) "$unread pesan baru" else "Pesan"); Badge(unread, Modifier.align(Alignment.TopEnd).padding(12.dp)) }
         }
     }
 }

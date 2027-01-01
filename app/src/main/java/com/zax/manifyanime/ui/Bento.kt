@@ -83,10 +83,12 @@ object Trays {
     /** What is chosen, then the four it is chosen from. */
     val choice = listOf(Cell(0, 0, 2, 2), Cell(2, 0, 1, 1), Cell(3, 0, 1, 1), Cell(2, 1, 1, 1), Cell(3, 1, 1, 1))
     val middle = listOf(Cell(0, 0, 1, 1), Cell(1, 0, 2, 1), Cell(3, 0, 1, 1))
+    /** Watch party, chat, ranks, friends, messages. */
+    val people = listOf(Cell(0, 0, 2, 1), Cell(2, 0, 1, 1), Cell(3, 0, 1, 1), Cell(0, 1, 2, 1), Cell(2, 1, 2, 1))
     val rows = listOf(Cell(0, 0, 4, 1), Cell(0, 1, 4, 1), Cell(0, 2, 4, 1))
     val all = mapOf(
         "today" to today, "left" to left, "right" to right, "podium" to podium, "pair" to pair, "detail" to detail, "player" to player,
-        "profile" to profile, "ranks" to ranks, "lead" to lead, "links" to links, "trio" to trio, "choice" to choice, "middle" to middle, "rows" to rows,
+        "profile" to profile, "ranks" to ranks, "lead" to lead, "links" to links, "trio" to trio, "choice" to choice, "middle" to middle, "people" to people, "rows" to rows,
     )
 }
 

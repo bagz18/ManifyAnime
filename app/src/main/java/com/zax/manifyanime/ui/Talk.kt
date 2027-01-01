@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -16,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -62,9 +64,15 @@ fun Name(m: Remark, color: Color) = Row(horizontalArrangement = Arrangement.spac
     if (m.plus) Tag("Plus")
 }
 
-/** Writes one line, or offers to sign in. An [eager] one opens the keyboard at once and can be put away again. */
+/**
+ * Writes one line, or offers to sign in. An [eager] one opens the keyboard at once and can be put away again.
+ * A [quick] one is for conversations: the field is free again at once and the keyboard stays.
+ */
 @Composable
-fun Composer(hint: String, modifier: Modifier = Modifier, eager: Boolean = false, cancel: (() -> Unit)? = null, extra: @Composable RowScope.() -> Unit = {}, send: (String, (Boolean) -> Unit) -> Unit) {
+fun Composer(
+    hint: String, modifier: Modifier = Modifier, eager: Boolean = false, cancel: (() -> Unit)? = null, quick: Boolean = false, typed: (String) -> Unit = {},
+    extra: @Composable RowScope.() -> Unit = {}, send: (String, (Boolean) -> Unit) -> Unit,
+) {
     val core = Manify.core; val context = LocalContext.current; val focus = LocalFocusManager.current
     val signed by core.session.signed.collectAsState()
     if (!signed) { Quiet("Masuk untuk ikut ngobrol", modifier.fillMaxWidth(), Icons.Person) { core.session.login(context) }; return }
@@ -74,10 +82,13 @@ fun Composer(hint: String, modifier: Modifier = Modifier, eager: Boolean = false
     LaunchedEffect(eager) { if (eager) runCatching { asked.requestFocus() } }
     val submit = {
         val clean = text.trim()
-        if (clean.isNotEmpty() && !busy) { busy = true; send(clean) { ok -> busy = false; if (ok) { text = ""; focus.clearFocus() } } }
+        if (clean.isNotEmpty() && !busy) {
+            if (quick) { text = ""; typed(""); send(clean) { ok -> if (!ok && text.isEmpty()) text = clean } }
+            else { busy = true; send(clean) { ok -> busy = false; if (ok) { text = ""; focus.clearFocus() } } }
+        }
     }
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(Gap), Alignment.Bottom) {
-        Field(text, { text = it.take(1000) }, hint, Modifier.weight(1f).focusRequester(asked), lines = 4, ime = ImeAction.Default, caps = KeyboardCapitalization.Sentences)
+        Field(text, { text = it.take(1000); typed(text) }, hint, Modifier.weight(1f).focusRequester(asked), lines = 4, ime = ImeAction.Default, caps = KeyboardCapitalization.Sentences)
         extra()
         if (cancel != null) IconAction(Icons.Close, "Batal membalas", color = c.tile, ink = c.mute, size = 54.dp, glyph = 18.dp, onClick = cancel)
         val ready = text.isNotBlank() && !busy
@@ -195,7 +206,7 @@ fun LazyListScope.talkItems(t: Talk, title: String, hint: String) {
 
 @Composable
 private fun Comment(m: Remark, t: Talk, answer: Boolean = false, mention: Boolean = false) {
-    val core = Manify.core; val context = LocalContext.current; val me = whoAmI()
+    val core = Manify.core; val context = LocalContext.current; val me = whoAmI(); val cards = LocalCards.current
     val signed by core.session.signed.collectAsState()
     var open by remember(m.id) { mutableStateOf(!m.spoiler) }
     var asking by remember { mutableStateOf("") }
@@ -206,8 +217,8 @@ private fun Comment(m: Remark, t: Talk, answer: Boolean = false, mention: Boolea
         if (m.banner != null) Banner(m.banner)
         Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 3.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Avatar(m.avatar, m.name, if (answer) 30.dp else 36.dp, plus = m.plus)
-                Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                Face(m.by, m.avatar, m.name, if (answer) 30.dp else 36.dp, m.plus)
+                Column(Modifier.weight(1f).pointerInput(m.by) { detectTapGestures { cards.show(m.by) } }, Arrangement.spacedBy(2.dp)) {
                     Name(m, link)
                     Text(ago(m.at), style = Type.small, color = quiet)
                 }

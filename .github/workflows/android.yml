@@ -1,7 +1,7 @@
 name: Android
 on:
   push:
-    branches: [main, bento]
+    branches: [main, bento, sosial]
   workflow_dispatch:
 permissions:
   contents: read
@@ -65,6 +65,7 @@ jobs:
           - { part: party, api: 33, device: pixel_6 }
           - { part: sizes, api: 30, device: pixel_4 }
           - { part: talk, api: 35, device: pixel_6 }
+          - { part: social, api: 35, device: pixel_6 }
           - { part: window, api: 36, device: pixel_6 }
           # Floating and saving work differently before Android 10 and 12
           - { part: window, api: 28, device: pixel_4, tag: -old }

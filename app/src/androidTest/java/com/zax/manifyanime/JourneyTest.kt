@@ -365,6 +365,36 @@ class JourneyTest {
         phone.findObjects(By.textContains("bawa camilan")).maxBy { it.visibleBounds.centerY() }.longClick(); tap("Hapus pesan"); tap("Hapus"); pause(900); assertTrue("chat/messages/3" in fake.removed)
     }
 
+    /** Friends, cards, private messages and the ranks, with everything in them that moves. */
+    @Test fun social() {
+        assumeTrue(part == "social" || part.isEmpty())
+        start(signed = true, theme = "light")
+        fun sent(path: String) = fake.posted.lastOrNull { it.first == path }?.second ?: lost("nothing was sent to $path")
+        fun until(what: String, ok: () -> Boolean) { val end = SystemClock.uptimeMillis() + 10_000; while (!ok()) { if (SystemClock.uptimeMillis() > end) lost(what); pause(150) } }
+        fun hideKeyboard() { if ("mInputShown=true" in shell("dumpsys input_method")) back() }
+        tab("Profil"); see("2.760 EXP"); see("Teman, 1 permintaan"); see("2 pesan baru"); shot("90-profile", 1500)
+
+        tap("Teman, 1 permintaan"); see("Ingin berteman"); see("Akrab, 210 poin"); shot("91-friends", 1800)
+        press("Terima Sekar"); see("3 teman"); assertTrue(fake.posted.any { it.first == "friends/2/accept" }); shot("91b-friends-more", 1200)
+
+        tap("Arga"); see("Kirim pesan"); see("3 hari nobar, 12 anime yang sama"); shot("92-card", 1600); tap("Kirim pesan")
+        see("jangan spoiler"); see("Gabung nonton bareng"); assertFalse("no code is read out", phone.hasObject(By.textContains("WATCH_PARTY"))); until("the line is open") { fake.listening("dm:1_5") }; shot("93-direct", 1500)
+        fake.types("dm:1_5", 1); label("Arga sedang mengetik"); shot("94-writing", 500)
+        fake.letters += fake.letter(50, 1, 5, "Aku siapkan camilan dulu", java.time.Instant.now().toString()); fake.arrive("dm:1_5", json("type" to "new_dm", "data" to fake.letters.last())); shot("94b-pop", 0); shot("94c-popped", 500)
+        see("siapkan camilan"); assertTrue("saying it ends the writing", phone.wait(Until.gone(By.desc("Arga sedang mengetik")), 3000))
+        tap("Tulis pesan"); pause(700); shell("input text Siap"); pause(700); assertTrue("the other side hears about it", fake.told.any { it.optString("type") == "typing" && it.optBoolean("on") && it.optString("room") == "dm:1_5" })
+        press("Kirim"); shot("95-going", 0); see("Siap"); see("terkirim"); assertEquals(1, sent("messages/direct").getInt("receiver_id")); assertEquals(1, phone.findObjects(By.text("Siap")).size); shot("95b-sent", 600)
+        hideKeyboard(); back(); see("3 teman"); back(); see("2.760 EXP"); assertTrue("read is read", phone.wait(Until.gone(By.textContains("pesan baru")), 8000)); tap("Pesan"); see("Admin Manify"); see("Siap"); shot("96-inbox", 1200); back()
+
+        tap("Peringkat"); shot("97-ranks-a", 60); shot("97-ranks-b", 0); shot("97-ranks-c", 0); see("Level 15"); shot("97-ranks-d", 1500)
+        tap("Donatur"); shot("98-donors", 2200); tap("Dimas"); see("Batalkan permintaan"); shot("98b-card", 1200); tap("Batalkan permintaan"); see("Tambah teman"); assertTrue("friends/3" in fake.removed); back(); back()
+
+        tap("Obrolan"); see("camilan"); until("the line is open") { fake.listening("global") }
+        fake.types("global", 2); fake.types("global", 4); label("Sekar dan Nara sedang mengetik"); shot("99a-chat-writing", 600)
+        fake.arrive("global", json("type" to "new_message", "data" to fake.says(60, 4, "Jam delapan malam, ya"))); see("Jam delapan malam"); label("Sekar sedang mengetik"); shot("99b-chat-pop", 300)
+        pause(5500); assertFalse("nobody writes for ever", phone.hasObject(By.desc("Sekar sedang mengetik")))
+    }
+
     /** The video comes along: in a window on other pages, and floating outside the app, always as a picture and nothing else. Then it is kept on the phone. */
     @Test fun window() {
         assumeTrue(part == "window" || part.isEmpty())

@@ -20,6 +20,29 @@ class LogicTest {
         used.forEachIndexed { y, row -> row.forEachIndexed { x, n -> assertEquals("$name at column $x, row $y", 1, n) } }
     }
 
+    private fun line(id: Long, by: Int, text: String) = com.zax.manifyanime.data.Remark(id, by, "x", text = text)
+    @Test fun aLineKeepsItsPlaceWhenTheServerAnswers() {
+        val l = com.zax.manifyanime.ui.Lines()
+        l.take(listOf(line(1, 2, "a"), line(2, 3, "b"))); assertFalse("what was there makes no entrance", l.fresh(l.list[0]))
+        val temp = l.send(line(0, 5, "halo")); val own = l.list.first(); assertEquals("halo", own.text); assertTrue(l.fresh(own)); l.shown(own)
+        // Its echo comes in before the answer does
+        l.add(line(3, 5, "halo"), 5); assertEquals(listOf("halo", "b", "a"), l.list.map { it.text }); assertEquals(l.key(own), l.key(l.list.first())); assertFalse(l.fresh(l.list.first()))
+        l.sent(temp, line(3, 5, "halo")); assertEquals(3, l.list.size)
+        l.add(line(4, 2, "c"), 5); assertTrue(l.fresh(l.list.first()))
+        l.take(listOf(line(1, 2, "a"), line(3, 5, "halo"), line(4, 2, "c"))); assertEquals("taken down elsewhere", listOf(4L, 3L, 1L), l.list.map { it.id })
+        l.sent(l.send(line(0, 5, "gagal")), null); assertEquals(3, l.list.size)
+    }
+    @Test fun peopleAndWhatTheyAreDoing() {
+        fun t(name: String) = com.zax.manifyanime.data.Typist(1, name, "", false, 0)
+        assertEquals("Nara sedang mengetik", com.zax.manifyanime.data.writing(listOf(t("Nara"))))
+        assertEquals("Nara dan Arga sedang mengetik", com.zax.manifyanime.data.writing(listOf(t("Nara"), t("Arga"))))
+        assertEquals("Nara dan 2 lainnya sedang mengetik", com.zax.manifyanime.data.writing(listOf(t("Nara"), t("Arga"), t("Sekar"))))
+        assertEquals("dm:2_9", com.zax.manifyanime.data.roomOf(9, 2))
+        assertEquals(.24f, com.zax.manifyanime.data.Bond(3, "Akrab", 210, 150, 400).share, .001f); assertEquals(1f, com.zax.manifyanime.data.Bond(5, "Sejiwa", 2000, 1000, 0).share, 0f)
+        val said = com.zax.manifyanime.data.said("Yuk nonton!\n[WATCH_PARTY:KP-7XK2QD|824|One Piece|5|https://a.test/b.webp]") as com.zax.manifyanime.data.Said.Invite
+        assertEquals(listOf("KP-7XK2QD", "One Piece", 5, "https://a.test/b.webp"), listOf(said.code, said.title, said.number, said.poster))
+    }
+
     @Test fun scoresInEveryServerFormat() {
         assertEquals(8.67, score("8.67")!!, 0.0)
         assertEquals(8.23, score("8.23 / 10.00")!!, 0.0)

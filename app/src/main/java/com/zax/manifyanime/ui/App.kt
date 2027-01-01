@@ -143,7 +143,7 @@ fun App(activity: MainActivity) {
     // A closed video takes its page with it, so going back does not start it again.
     LaunchedEffect(theater.now == null) { if (theater.now == null && nav.top.name != "watch") nav.stack.removeAll { it.name == "watch" } }
     val gate = remember(nav) { Gate(nav, Manify.core, theater) }
-    val keeper = remember { Keeper(Manify.core) }
+    val keeper = remember { Keeper(Manify.core) }; val cards = remember { Cards() }
     val screens = rememberSaveableStateHolder()
     val route = nav.top
     BackHandler(nav.stack.size > 1 || route.name != "home") { nav.back() }
@@ -157,7 +157,7 @@ fun App(activity: MainActivity) {
         // Once the screen has settled, its own poster is the one that may travel back.
         delay(520); if (route.hero.isNotEmpty()) nav.hero = route.hero
     }
-    CompositionLocalProvider(LocalNav provides nav, LocalGate provides gate, LocalTheater provides theater, LocalKeeper provides keeper, LocalAlone provides (activity.floating.value || activity.leaving.value)) {
+    CompositionLocalProvider(LocalNav provides nav, LocalGate provides gate, LocalTheater provides theater, LocalKeeper provides keeper, LocalCards provides cards, LocalAlone provides (activity.floating.value || activity.leaving.value)) {
         Box(Modifier.fillMaxSize().background(c.tray)) {
             // Sideways, the camera cut-out and navigation buttons sit beside the content.
             Column(if (route.name == "watch") Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
@@ -180,6 +180,7 @@ fun App(activity: MainActivity) {
         }
         gate.asking?.let { GuestAsk(it, gate) }
         KeepDialogs(keeper)
+        if (cards.shown > 0) PersonCard(cards.shown, cards::close)
     }
 }
 
@@ -197,6 +198,9 @@ private fun Show(at: Route, activity: MainActivity) {
         "chat" -> ChatScreen()
         "ranks" -> RanksScreen()
         "party" -> PartyScreen()
+        "friends" -> FriendsScreen()
+        "inbox" -> InboxScreen()
+        "direct" -> DirectScreen(at.arg)
         "watch" -> PlayerScreen(at.arg, activity)
     }
 }
