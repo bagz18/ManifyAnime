@@ -24,4 +24,6 @@ Push to `bento` and let the Android workflow build. It runs the JVM tests, lint,
 
 Video hosts sit behind Cloudflare, which compares the user agent with the connection. The browser user agent the server suggests gets 403 from a phone, so `Playback.load` sends the phone's own name first. Judge hosts with Android's own network code: curl and Node get different answers.
 
+The running video belongs to `Theater` (`play/Window.kt`), not to the player page, so it survives navigation. Anything drawn in its own window, such as a dialog or sheet, must check `LocalAlone` and wrap its content in `Fitted`. Requests that fill a screen run in `core.scope`, never in the composition.
+
 Emulator checks do not cover real accounts or two people in one room. Say so when reporting.

@@ -1,5 +1,26 @@
 # Catatan versi
 
+## 0.4.0
+
+**Menonton**
+- Video mengecil menjadi jendela di dalam aplikasi saat halamannya ditinggalkan. Jendelanya bisa digeser ke pojok lain, diketuk untuk dibesarkan, atau ditutup.
+- Jendela di luar aplikasi selalu berisi videonya saja. Sebelumnya panel kualitas ikut terbawa dan menutupinya.
+- Poster anime tampil di halaman nonton dan membuka halaman animenya.
+- Setiap kualitas tampil satu kali. Sumbernya dipilih otomatis: kalau satu gagal, pindah ke sumber lain di kualitas yang sama dulu. Kualitas awal mengikuti layar ponsel.
+- Unduhan ke `Download/ManifyAnime/Judul Anime/Episode 12 ¤ Manify Anime.mp4`, dan bisa ditonton tanpa internet dari Koleksi.
+
+**Komentar dan obrolan**
+- Komentar bisa dibalas, dihapus, dan dilaporkan.
+- Enam reaksi emoji. Ketuk untuk suka, tahan untuk memilih.
+- Obrolan punya balasan, reaksi, dan hapus pesan. Stiker tampil sebagai gambar, bukan kode.
+- Avatar bergerak untuk anggota Plus.
+
+**Tampilan**
+- Ukuran menyesuaikan layar setiap ponsel, dan bisa diatur di Profil.
+- Tombol putar otomatis pindah ke Profil.
+
+Reaksi komentar membutuhkan backend dengan migrasi `027_comment_reactions`. Di server tanpa itu, komentar hanya punya suka.
+
 ## 0.3.1
 
 - Video dari sebagian sumber tidak bisa diputar. Aplikasi mengaku sebagai Chrome di Windows, sesuai saran server, dan situs sumber menolaknya. Sekarang ponsel memakai identitasnya sendiri, dan saran server baru dicoba kalau sumbernya menolak.

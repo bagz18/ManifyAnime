@@ -74,7 +74,8 @@ class MainActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (canFloat) leaving.value = true
-        if (Build.VERSION.SDK_INT < 31) float()
+        // Newer phones shrink the app by themselves. Full screen is helped along, because the home screen has to turn first.
+        if (Build.VERSION.SDK_INT < 31 || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) float()
     }
     override fun onResume() { super.onResume(); leaving.value = false }
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {

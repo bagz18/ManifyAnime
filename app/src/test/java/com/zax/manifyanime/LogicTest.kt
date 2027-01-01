@@ -149,7 +149,7 @@ class LogicTest {
         assertEquals("Monogatari Series Off & Monster Season", fileName("Monogatari Series: Off & Monster Season")); assertEquals("Re Zero kara", fileName("Re:Zero kara..")); assertEquals("100 no Koto", fileName(" 100% no\tKoto? "))
         assertEquals("葬送のフリーレン", fileName("葬送のフリーレン")); assertEquals("Tanpa judul", fileName("???")); assertTrue(fileName("x".repeat(300)).length <= 80); assertFalse(fileName("a/../b\\c").contains(Regex("[/\\\\]")))
         assertTrue(source("720p").whole); assertFalse(source("720p", format = "HLS").whole); assertFalse(Stream("https://a.test/v.m3u8?x=1", "720p", "", emptyMap()).whole)
-        val kept = Kept(Watch(5, "T", "", "s", 12, 3, 90, 1400, 9), "720p", 44, 99); assertEquals(kept.copy(watch = kept.watch.copy(seconds = 0)), Kept.of(JSONObject(kept.toJson().toString())))
+        val kept = Kept(Watch(5, "T", "", "s", 12, 3, 90, 1400, 1_798_649_011_000), "720p", 44, 1_798_649_012_000); assertEquals(kept.copy(watch = kept.watch.copy(seconds = 0)), Kept.of(JSONObject(kept.toJson().toString())))
     }
 
     @Test fun screensFitTheirPhone() {

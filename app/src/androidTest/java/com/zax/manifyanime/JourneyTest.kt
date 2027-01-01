@@ -315,7 +315,7 @@ class JourneyTest {
         fun sent(path: String) = fake.posted.lastOrNull { it.first == path }?.second ?: lost("nothing was sent to $path")
         tap("Lanjut episode 12"); playing(); scrollTo("Animasinya makin rapi"); swipe(.2); shot("70-comments", 2200)
         assertTrue("the picture of a Plus member moves", stirs(face("Sekar")))
-        scrollTo("Lihat 2 balasan lainnya"); tap("Lihat 2 balasan lainnya"); see("Studio yang sama"); see("@sekar"); see("sutradaranya"); shot("71-thread", 900)
+        scrollTo("Lihat 2 balasan lainnya"); tap("Lihat 2 balasan lainnya"); scrollTo("sutradaranya"); see("Studio yang sama"); see("@sekar"); see("sutradaranya"); shot("71-thread", 900)
 
         scrollTo("Lagu penutupnya"); swipe(.18); assertFalse("the same picture stays still for anyone else", stirs(face("Arga")))
         under("Lagu penutupnya", "Suka").click(); pause(700); assertEquals("👍", sent("anime/1971/comments/3/react").getString("emoji"))
@@ -346,8 +346,11 @@ class JourneyTest {
         fun frame(): Rect = (phone.wait(Until.findObject(By.descStartsWith("Video $frieren")), 8000) ?: lost("no window")).visibleBounds
         fun texts(n: AccessibilityNodeInfo?): List<String> = if (n == null) emptyList() else listOfNotNull(n.text?.toString()) + (0 until n.childCount).flatMap { texts(n.getChild(it)) }
         fun outside(what: String, picture: String) {
-            phone.pressHome(); pause(3000)
-            val w = tools.uiAutomation.windows.firstOrNull { it.isInPictureInPictureMode } ?: lost("$what: nothing floats")
+            phone.pressHome()
+            // A slow emulator takes its time to turn the home screen upright
+            fun window() = tools.uiAutomation.windows.firstOrNull { it.isInPictureInPictureMode }
+            val end = SystemClock.uptimeMillis() + 20_000; while (window() == null && SystemClock.uptimeMillis() < end) pause(500)
+            pause(3000); val w = window() ?: lost("$what: nothing floats")
             val box = Rect().also(w::getBoundsInScreen); shot(picture, 200)
             assertTrue("$what: the picture runs", stirs(box))
             val words = texts(w.root); assertTrue("$what: only the picture comes along, not $words", words.isEmpty())
@@ -365,7 +368,7 @@ class JourneyTest {
         use("Layar penuh"); pause(1800); use("Kualitas"); see("360p"); outside("with the side panel open", "67-float-panel"); back(); back(); pause(1500); playing()
         back(); frame(); outside("from another page", "68-float-home"); frame(); press("Tutup video"); assertTrue("closed", phone.wait(Until.gone(By.desc("Tutup video")), 4000))
 
-        tap("Lanjut episode 12"); playing(); tap("Unduh"); see("Unduh episode 12"); assertEquals(1, phone.findObjects(By.text("360p")).size); shot("69-download", 700); tap("360p"); see("Mengunduh episode 12")
+        tab("Beranda"); tap("Lanjut episode 12"); playing(); tap("Unduh"); see("Unduh episode 12"); assertEquals(1, phone.findObjects(By.text("360p")).size); shot("69-download", 700); tap("360p"); see("Mengunduh episode 12")
         phone.wait(Until.findObject(By.text("Terunduh")), 150_000) ?: lost("the download never finished"); shot("69b-kept", 500)
         val files = shell("find /sdcard/Download/ManifyAnime -type f"); assertTrue("saved as asked: $files", "Download/ManifyAnime/$frieren/Episode 12 ¤ Manify Anime.mp4" in files)
         fake.offline = true; val asked = fake.posted.count { it.first == "streams" }
