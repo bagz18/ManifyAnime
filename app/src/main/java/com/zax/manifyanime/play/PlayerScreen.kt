@@ -184,7 +184,8 @@ private fun Stage(
 
     Box(Modifier.fillMaxSize().background(Color.Black).reports(p, activity as MainActivity)) {
         Picture(p, Modifier.fillMaxSize(), zoom = full && zoom)
-        if (floating) return@Box
+        // The buttons go the moment someone leaves, so they never ride along into the floating window
+        if (floating || LocalAlone.current) return@Box
         Box(
             Modifier.fillMaxSize().semantics { contentDescription = "Video"; onClick("Tampilkan kontrol") { shown = !shown; true } }
                 .pointerInput(locked, p.following) {
