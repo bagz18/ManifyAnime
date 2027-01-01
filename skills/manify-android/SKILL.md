@@ -20,6 +20,8 @@ The git checkout is `~/ManifyAnime/public-export`. Preserve the package `com.zax
 
 Write the interface in Indonesian, in short plain sentences. Text must survive a 360dp screen and 1.3x type. Avoid template looks: no gradient scrims over posters, no pill rows where words will do.
 
-Push to `bento` and let the Android workflow build. It runs the JVM tests, lint, and three emulators with a fake server, and uploads screenshots. Look at the screenshots before calling a screen done. `scripts/release.sh` then signs the build on the phone and checks the certificate and version code against the last release.
+Push to `bento` and let the Android workflow build. It runs the JVM tests, lint, and emulators with a fake server, and uploads screenshots. `scripts/play.sh` plays three real episodes from the real server in the release build; each emulator spends one guest key. Look at the screenshots before calling a screen done. `scripts/release.sh` then signs the build on the phone and checks the certificate and version code against the last release.
 
-Emulator checks do not cover real accounts, real video providers or two people in one room. Say so when reporting.
+Video hosts sit behind Cloudflare, which compares the user agent with the connection. The browser user agent the server suggests gets 403 from a phone, so `Playback.load` sends the phone's own name first. Judge hosts with Android's own network code: curl and Node get different answers.
+
+Emulator checks do not cover real accounts or two people in one room. Say so when reporting.

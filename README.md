@@ -24,7 +24,7 @@ Versi 0.3.0 ditulis ulang dari nol dengan Kotlin, Jetpack Compose, dan Media3. P
 
 ## Build
 
-GitHub Actions membangun setiap push ke `main` dan `bento`, menjalankan tes, lalu membuka aplikasi di Android 11, 14, dan 16. Hasil dan screenshot ada di tab Actions.
+GitHub Actions membangun setiap push ke `main` dan `bento`, menjalankan tes, lalu membuka aplikasi di Android 11, 13, 14, 15, dan 16. Build rilisnya juga memutar tiga episode sungguhan dari server sungguhan (`scripts/play.sh`). Hasil dan screenshot ada di tab Actions.
 
 Untuk membangun sendiri, gunakan JDK 21:
 
