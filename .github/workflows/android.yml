@@ -1,7 +1,7 @@
 name: Android
 on:
   push:
-    branches: [main, bento, sosial]
+    branches: [main, bento]
   workflow_dispatch:
 permissions:
   contents: read
