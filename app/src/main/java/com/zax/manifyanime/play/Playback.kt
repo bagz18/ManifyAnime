@@ -34,6 +34,7 @@ import com.zax.manifyanime.data.Core
 import com.zax.manifyanime.data.Detail
 import com.zax.manifyanime.data.Stream
 import com.zax.manifyanime.data.Told
+import com.zax.manifyanime.data.USUAL
 import com.zax.manifyanime.data.Watch
 import com.zax.manifyanime.data.finished
 import com.zax.manifyanime.data.json
