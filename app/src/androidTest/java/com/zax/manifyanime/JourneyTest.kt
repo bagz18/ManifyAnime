@@ -322,6 +322,18 @@ class JourneyTest {
         fake.host("ended"); see("Ruang sudah ditutup"); see("Ruang aktif")
     }
 
+    /** Plus members open a room from its own page and lead it. Others are told who can. */
+    @Test fun hosting() {
+        assumeTrue(part == "party" || part.isEmpty())
+        start(signed = true, theme = "light"); fake.host("playing", 0)
+        tap("Nonton bareng"); see("Buat ruang"); see("Buka ruang, episode"); shot("84-party-open", 1500)
+        touch { see("Buka ruang, episode") }; playing(); see("Kamu host"); shot("85-party-host", 900)
+        val asked = fake.posted.last { it.first == "watch-parties" }.second; assertTrue("$asked", asked.optInt("anime_id") > 0 && asked.optInt("episode_id") > 0)
+        fun told() = fake.posted.any { it.first == "watch-parties/KP-AB34CD/sync" && it.second.optString("action") == "play" }
+        val end = SystemClock.uptimeMillis() + 10_000; while (!told() && SystemClock.uptimeMillis() < end) pause(300); assertTrue("the room hears that it plays", told())
+        tap("Tutup ruang"); see("Ajak nonton bareng")
+    }
+
     /** Comments and chat: answers, feelings, taking down and reporting. */
     @Test fun talk() {
         assumeTrue(part == "talk" || part.isEmpty())

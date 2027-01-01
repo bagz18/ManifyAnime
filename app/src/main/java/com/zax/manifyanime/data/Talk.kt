@@ -115,7 +115,10 @@ fun brief(text: String): String = when (val s = said(text)) {
 }
 
 /** Whoever is signed in, as far as it matters for what they may take down. The server checks it again. */
-data class Me(val id: Int = -1, val role: String = "") {
+data class Me(val id: Int = -1, val role: String = "", val plus: Boolean = false) {
     val signed get() = id > 0
-    fun mayRemove(m: Remark) = signed && (m.by == id || role.lowercase() in setOf("admin", "dev", "developer"))
+    private val staff get() = role.lowercase() in setOf("admin", "dev", "developer")
+    fun mayRemove(m: Remark) = signed && (m.by == id || staff)
+    /** The server's own rule: Plus members and staff open rooms, everyone may join one. */
+    val mayHost get() = signed && (plus || staff)
 }

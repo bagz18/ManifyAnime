@@ -17,6 +17,7 @@
 - Avatar bergerak untuk anggota Plus.
 
 **Tampilan**
+- Anggota Plus bisa membuat ruang langsung di halaman Nonton bareng.
 - Halaman Pengaturan baru, dibuka dari Profil: kualitas awal video, putar otomatis, tema, ukuran tampilan, gambar bergerak, unduhan, poster tersimpan, dan akun.
 - Ukuran menyesuaikan layar setiap ponsel, dan bisa diatur di Pengaturan.
 

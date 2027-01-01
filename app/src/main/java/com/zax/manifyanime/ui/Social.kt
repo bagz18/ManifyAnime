@@ -82,8 +82,10 @@ private fun Runner(r: JSONObject, rank: Int) = Tile {
 
 @Composable
 fun PartyScreen() {
-    val core = Manify.core; val gate = LocalGate.current; val context = LocalContext.current
-    val signed by core.session.signed.collectAsState()
+    val core = Manify.core; val gate = LocalGate.current; val nav = LocalNav.current; val context = LocalContext.current
+    val signed by core.session.signed.collectAsState(); val me = whoAmI()
+    val history by core.store.history.collectAsState(); val next by core.store.next.collectAsState()
+    val own = remember(history, next) { continuing(history, next).take(3) }
     val page = load("watch-parties", 10_000); val rooms = page.body?.rows().orEmpty().distinctBy { it.str("party_code") }
     var code by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -102,6 +104,16 @@ fun PartyScreen() {
             }
         }
     }
+    /** Opens a room around an episode and starts it as the host. */
+    fun open(w: Watch) {
+        if (busy) return
+        busy = true; val item = core.resume(w)
+        core.act("watch-parties", item.toJson().put("position_ms", item.seconds * 1000L).put("duration_ms", item.length * 1000L), failed = { busy = false }) { r ->
+            busy = false
+            val id = r.str("party_code").ifEmpty { r.optJSONObject("party")?.str("party_code").orEmpty() }
+            if (id.isNotEmpty()) gate.start(item.copy(party = id, host = true))
+        }
+    }
     Refreshable(page.busy && page.body != null, { core.refresh("watch-parties", 0) }) {
         LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
             item("top") { Top("Nonton bareng") }
@@ -116,7 +128,22 @@ fun PartyScreen() {
                     }
                 }
             }
-            item("how") { Note("Mau buka ruang sendiri? Putar satu episode, lalu ketuk Ajak nonton bareng. Fitur ini untuk anggota Manify Plus.", Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) }
+            item("open") { Section("Buat ruang") }
+            if (me.mayHost) {
+                items(own, { "own${it.episode}" }) { w ->
+                    StripTile(w.title, w.poster, Modifier.fillMaxWidth().height(100.dp), unit = "Buka ruang, episode ${number(w.number)}", progress = w.fraction) { open(w) }
+                }
+                item("other") { Quiet(if (own.isEmpty()) "Pilih anime" else "Pilih anime lain", Modifier.fillMaxWidth(), Icons.Search) { nav.tab("search") } }
+                item("how") { Note("Di halaman nonton, ketuk Ajak nonton bareng untuk membuka ruang dari episode mana pun.", Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
+            } else if (!signed) item("login") { Quiet("Masuk untuk membuat ruang", Modifier.fillMaxWidth(), Icons.Person) { if (!core.session.login(context)) core.say("Tidak ada browser untuk membuka halaman masuk.") } }
+            else if (me.signed) item("plus") {
+                Tile(Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                        Glyph(Icons.Star, 24.dp, tint = c.link)
+                        Column { Text("Khusus Manify Plus", style = Type.strong); Note("Anggota Plus bisa membuka ruang sendiri. Bergabung ke ruang siapa pun tetap bebas.") }
+                    }
+                }
+            }
             item("live") { Section("Ruang aktif") }
             when {
                 page.body == null && page.error != null -> item { Trouble(page.error) { core.refresh("watch-parties", 0) } }

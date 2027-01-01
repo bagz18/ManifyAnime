@@ -46,7 +46,7 @@ fun whoAmI(): Me {
     val signed by Manify.core.session.signed.collectAsState()
     if (!signed) return Me()
     val u = load("auth/me", 300_000).body?.optJSONObject("data")
-    return remember(u) { if (u == null) Me() else Me(u.optInt("id"), u.str("role")) }
+    return remember(u) { if (u == null) Me() else Me(u.optInt("id"), u.str("role"), u.flag("is_premium")) }
 }
 
 fun copy(context: Context, text: String) {
