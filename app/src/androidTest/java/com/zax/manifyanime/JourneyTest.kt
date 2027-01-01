@@ -126,7 +126,16 @@ class JourneyTest {
     }
 
     // The player
-    private fun controls() { if (!phone.hasObject(By.desc("Posisi video"))) { val r = label("Video").visibleBounds; phone.click(r.left + r.width() / 2, r.top + r.height() / 5); pause(500) } }
+    private fun controls() { if (!phone.hasObject(By.desc("Posisi video"))) try { val r = label("Video").visibleBounds; phone.click(r.left + r.width() / 2, r.top + r.height() / 5); pause(500) } catch (_: StaleObjectException) { } }
+    /** Presses one of the player's buttons. They hide by themselves after a few seconds, so each try brings them back first, as a person would. */
+    private fun use(name: String) {
+        repeat(12) {
+            controls()
+            try { phone.findObject(By.desc(name))?.let { it.click(); pause(350); return } } catch (_: StaleObjectException) { }
+            pause(250)
+        }
+        lost("no such control: $name")
+    }
     private fun playing() { val end = SystemClock.uptimeMillis() + 40_000; while (SystemClock.uptimeMillis() < end) { controls(); if (phone.hasObject(By.desc("Jeda"))) return; pause(400) }; lost("the video never started") }
     /** Everything on screen right now. Each node is refreshed, because the system hands out remembered copies. */
     private fun nodes(): List<AccessibilityNodeInfo> { val all = mutableListOf<AccessibilityNodeInfo>(); fun walk(n: AccessibilityNodeInfo?) { if (n == null) return; all += n; for (i in 0 until n.childCount) walk(n.getChild(i)) }; walk(tools.uiAutomation.rootInActiveWindow); return all.filter { it.refresh() } }
@@ -142,9 +151,13 @@ class JourneyTest {
         lost("no time on screen")
     }
     private fun jumpTo(ms: Float) {
-        controls()
-        val bar = nodes().firstOrNull { it.contentDescription == "Posisi video" } ?: throw AssertionError("no timeline")
-        assertTrue(bar.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, ms) }))
+        val to = Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, ms) }
+        repeat(12) {
+            controls()
+            if (nodes().firstOrNull { it.contentDescription == "Posisi video" }?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, to) == true) return
+            pause(250)
+        }
+        lost("no timeline")
     }
     /** True when the picture just under a line of text changes from one moment to the next. */
     private fun moves(text: String): Boolean {
@@ -183,16 +196,16 @@ class JourneyTest {
         tap("Lanjut episode 12"); playing(); shot("18-player", 600)
         val from = time(); assertTrue("resumed near 2:11, was $from s", from in 128..175)
         pause(3000); val later = time(); assertTrue("time moves: $from then $later", later > from)
-        controls(); press("Maju 10 detik"); assertTrue("ten seconds forward", time() >= later + 9)
+        use("Maju 10 detik"); assertTrue("ten seconds forward", time() >= later + 9)
         swipe(.35); see("Animasinya makin rapi"); shot("19-player-comments", 2000)
         assertTrue("a Plus banner moves", moves("Animasinya makin rapi")); assertFalse("no banner without Plus", moves("Lagu penutupnya"))
         tools.runOnMainSync { Manify.core.store.setMotion(false) }; pause(1500)
         assertFalse("the banner stands still when switched off", moves("Animasinya makin rapi"))
         tools.runOnMainSync { Manify.core.store.setMotion(true) }
 
-        controls(); press("Layar penuh"); pause(1800); playing(); shot("20-fullscreen", 300)
+        use("Layar penuh"); pause(1800); playing(); shot("20-fullscreen", 300)
         assertEquals(Configuration.ORIENTATION_LANDSCAPE, orientation())
-        controls(); press("Kualitas"); see("360p"); shot("21-quality", 500); tap("360p"); pause(800); playing()
+        use("Kualitas"); see("360p"); shot("21-quality", 500); tap("360p"); pause(800); playing()
         back(); pause(1800); assertEquals(Configuration.ORIENTATION_PORTRAIT, orientation())
 
         // Finish the episode: it counts down and moves on by itself
