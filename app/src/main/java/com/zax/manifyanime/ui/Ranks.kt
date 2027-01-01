@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -71,14 +72,14 @@ fun RanksScreen() {
 private fun Stand(top: List<Place>, type: String, open: (Int) -> Unit) {
     val rise = remember(type) { List(3) { Animatable(0f) } }
     LaunchedEffect(type) { listOf(2, 1, 0).forEachIndexed { turn, i -> launch { delay(80L + turn * 170L); rise[i].animateTo(1f, spring(.58f, 150f)) } } }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).height(332.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.35f)), Arrangement.spacedBy(Gap), Alignment.Bottom) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).height(366.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.35f)), Arrangement.spacedBy(Gap), Alignment.Bottom) {
         listOf(1, 0, 2).forEach { i -> val p = top.getOrNull(i); val side = Modifier.weight(if (i == 0) 1.28f else 1f); if (p == null) Spacer(side) else Step(p, rise[i], side) { open(p.who) } }
     }
 }
 
 @Composable
 private fun Step(p: Place, rise: Animatable<Float, AnimationVector1D>, modifier: Modifier, open: () -> Unit) {
-    val won = p.rank == 1; val tall = when (p.rank) { 1 -> 178.dp; 2 -> 128.dp; else -> 92.dp }
+    val won = p.rank == 1; val tall = when (p.rank) { 1 -> 164.dp; 2 -> 122.dp; else -> 88.dp }
     Column(modifier.press("Lihat profil ${p.name}", action = open), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier.graphicsLayer { val g = rise.value; alpha = (g * 2f - .5f).coerceIn(0f, 1f); scaleX = .5f + .5f * g; scaleY = .5f + .5f * g; translationY = (1 - g) * -30.dp.toPx() }.padding(horizontal = 4.dp),
@@ -136,7 +137,8 @@ private fun Runner(p: Place, best: Int, mine: Boolean, wait: Long, type: String,
         label = "Lihat profil ${p.name}", onClick = open,
     ) {
         Row(
-            Modifier.drawBehind { drawRect(bar, size = Size(size.width * share * come.value.coerceIn(0f, 1f), size.height)) }.padding(horizontal = 16.dp, vertical = 11.dp),
+            // Starts outside the left edge, so that only its far end is round
+            Modifier.drawBehind { val r = size.height / 2.6f; drawRoundRect(bar, Offset(-r, 0f), Size(r + size.width * share * come.value.coerceIn(0f, 1f), size.height), CornerRadius(r)) }.padding(horizontal = 16.dp, vertical = 11.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             Text("${p.rank}", Modifier.widthIn(min = 26.dp), style = Type.head)

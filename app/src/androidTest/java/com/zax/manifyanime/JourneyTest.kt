@@ -396,7 +396,8 @@ class JourneyTest {
 
         tap("Obrolan"); see("camilan"); until("the line is open") { fake.listening("global") }
         fake.types("global", 2); fake.types("global", 4); label("Sekar dan Nara sedang mengetik"); shot("99a-chat-writing", 600)
-        fake.arrive("global", json("type" to "new_message", "data" to fake.says(60, 4, "Jam delapan malam, ya"))); see("Jam delapan malam"); label("Sekar sedang mengetik"); shot("99b-chat-pop", 300)
+        // Nara says something and is done, Sekar writes on
+        fake.types("global", 2); fake.types("global", 4); fake.arrive("global", json("type" to "new_message", "data" to fake.says(60, 4, "Jam delapan malam, ya"))); label("Sekar sedang mengetik"); see("Jam delapan malam"); shot("99b-chat-pop", 300)
         pause(5500); assertFalse("nobody writes for ever", phone.hasObject(By.desc("Sekar sedang mengetik")))
     }
 

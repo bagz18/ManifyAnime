@@ -97,7 +97,8 @@ fun Writing(room: Room, modifier: Modifier = Modifier) {
     ) {
         val told = writing(people)
         Row(Modifier.padding(top = 12.dp).clearAndSetSemantics { contentDescription = told; liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp), Alignment.Bottom) {
-            Row(horizontalArrangement = Arrangement.spacedBy((-12).dp)) { people.take(4).forEach { t -> key(t.id) { Jumper(t) } } }
+            // The rim around each picture would push them out of line with the pictures above
+            Row(Modifier.offset(x = (-2).dp), horizontalArrangement = Arrangement.spacedBy((-12).dp)) { people.take(4).forEach { t -> key(t.id) { Jumper(t) } } }
             Box(Modifier.clip(RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp)).background(c.tile).padding(horizontal = 15.dp, vertical = 12.dp)) { Dots() }
             Note(if (people.size == 1) people[0].name else "${people.size} orang", Modifier.padding(bottom = 9.dp))
         }

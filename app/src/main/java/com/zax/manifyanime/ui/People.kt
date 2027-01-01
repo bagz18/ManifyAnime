@@ -82,7 +82,7 @@ private fun BondTile(b: Bond, ground: Color) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Glyph(Icons.Heart, 20.dp, tint = c.link); Text(b.name, Modifier.weight(1f).padding(start = 9.dp), style = Type.item)
-                Text(if (b.next > 0) "${number(b.points)} dari ${number(b.next)}" else number(b.points), style = Type.small, color = c.mute)
+                Text(if (b.next > 0) "${number(b.next - b.points)} poin lagi" else "${number(b.points)} poin", style = Type.small, color = c.mute)
             }
             Box(Modifier.fillMaxWidth().height(9.dp).clip(CircleShape).background(if (c.night) c.tray else c.done).drawWithContent {
                 drawRoundRect(Brush.horizontalGradient(listOf(deep, lit)), size = Size(size.width * grown.value.coerceIn(0f, 1f), size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
@@ -121,7 +121,7 @@ fun PersonCard(id: Int, close: () -> Unit) {
                     }
                     Box(Modifier.padding(start = 18.dp, top = 82.dp)) {
                         Box(Modifier.clip(CircleShape).background(ground).padding(4.dp)) { Avatar(p?.avatar.orEmpty(), p?.name.orEmpty(), 88.dp, plus = p?.plus == true) }
-                        if (here) Here(ground, 26.dp)
+                        if (here) Here(ground, 24.dp)
                     }
                 }
                 Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 18.dp), Arrangement.spacedBy(Gap)) {
