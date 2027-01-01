@@ -128,7 +128,9 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
     val kept get() = streams.getOrNull(active)?.url?.startsWith("content:") == true
 
     private var job: Job? = null
-    private var wants = first.playing
+    private var wants by mutableStateOf(first.playing)
+    /** Somebody is watching: it plays, or would if enough of it had arrived. Leaving at such a moment still takes the window along. */
+    val running get() = playing || waiting && wants && phase == Phase.Ready
     private var started = false
     /** Sources of this episode that have failed, and the quality to stay close to meanwhile. */
     private val dead = mutableSetOf<Int>()

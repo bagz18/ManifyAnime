@@ -78,7 +78,7 @@ private fun BoxScope.Running(p: Playback, theater: Theater, activity: MainActivi
     LaunchedEffect(p.over) { p.over?.let { core.say(it); if (nav.top.name == "watch") nav.back(); theater.close() } }
     val wakes by core.wakes.collectAsState()
     LaunchedEffect(wakes) { if (p.lost && p.phase is Phase.Failed) p.retry() }
-    LaunchedEffect(p.playing) { activity.canFloat = p.playing }
+    LaunchedEffect(p.running) { activity.canFloat = p.running }
     DisposableEffect(p.playing) { view.keepScreenOn = p.playing; onDispose { view.keepScreenOn = false } }
     DisposableEffect(Unit) { onDispose { activity.canFloat = false } }
     if (nav.top.name != "watch") Window(p, theater, activity)

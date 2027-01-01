@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.media.MediaMetadataRetriever
-import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.InputDevice
@@ -192,16 +191,15 @@ class JourneyTest {
         }
         lost("no time on screen")
     }
-    private fun jumpTo(ms: Float) {
-        val to = Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, ms) }
-        // Asked for by name, because reading the whole screen can take longer than the buttons stay
-        repeat(30) {
+    /** Taps the timeline just before its end, as a finger would, until the episode is over. A tap that comes too late only brings the buttons back. */
+    private fun finish(what: String) {
+        repeat(10) {
             controls()
-            val line = runCatching { tools.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("Posisi video") }.getOrNull().orEmpty().firstOrNull { it.contentDescription == "Posisi video" }
-            if (line?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, to) == true) return
+            val line = try { phone.findObject(By.desc("Posisi video"))?.visibleBounds } catch (_: StaleObjectException) { null }
+            if (line != null) { phone.click(line.right - maxOf(2, line.width() / 250), line.centerY()); if (seek(By.textContains(what), 9_000) != null) return }
             pause(200)
         }
-        lost("no timeline")
+        lost("the end never came")
     }
     /** True when the picture just under a line of text changes from one moment to the next. */
     private fun moves(text: String): Boolean {
@@ -253,7 +251,7 @@ class JourneyTest {
         back(); pause(1800); assertEquals(Configuration.ORIENTATION_PORTRAIT, orientation())
 
         // Finish the episode: it counts down and moves on by itself
-        playing(); jumpTo(594_500f); see("Episode 12 selesai", 30_000); shot("22-ending", 200)
+        playing(); finish("Episode 12 selesai"); shot("22-ending", 0)
         see("Episode 13", 25_000); playing()
         assertTrue("the next episode was requested", fake.posted.any { it.first == "streams" && it.second.getInt("episode_id") == 19_710_013 })
         assertTrue("the finished one is marked", 19_710_012 in Manify.core.store.watched.value)
