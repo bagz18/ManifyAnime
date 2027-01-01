@@ -126,15 +126,21 @@ class Talk(val path: String, val episode: Int) {
     var error by mutableStateOf<String?>(null); private set
     var busy by mutableStateOf(false); private set
     private var page = 0
-    suspend fun load(fresh: Boolean) {
-        if (busy) return
+    /** A fresh look was asked for while another request was on its way, for example right after posting. */
+    private var again = false
+    /** Runs outside the screen, so scrolling the list away cannot lose the answer. */
+    fun load(fresh: Boolean) {
+        if (busy) { again = again || fresh; return }
         busy = true; error = null
-        try {
-            val at = if (fresh) 1 else page + 1
-            val rows = Manify.core.net.call("$path?episode=$episode&page=$at").rows()
-            list = ((if (fresh) emptyList() else list.orEmpty()) + rows).distinctBy { it.optInt("id") }
-            page = at; more = rows.size >= 30
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.told() } finally { busy = false }
+        Manify.core.scope.launch {
+            try {
+                val at = if (fresh) 1 else page + 1
+                val rows = Manify.core.net.call("$path?episode=$episode&page=$at").rows()
+                list = ((if (fresh) emptyList() else list.orEmpty()) + rows).distinctBy { it.optInt("id") }
+                page = at; more = rows.size >= 30
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.told() } finally { busy = false }
+            if (again) { again = false; load(true) }
+        }
     }
     fun like(m: JSONObject) {
         val id = m.optInt("id"); val was = list
@@ -151,7 +157,7 @@ fun rememberTalk(path: String, episode: Int): Talk {
 
 fun LazyListScope.talkItems(t: Talk, title: String, hint: String) {
     item("talk-head") {
-        val core = Manify.core; val scope = rememberCoroutineScope(); var spoiler by remember { mutableStateOf(false) }
+        val core = Manify.core; var spoiler by remember { mutableStateOf(false) }
         Column(Modifier.padding(bottom = Gap)) {
             Section(title)
             Composer(hint, extra = {
@@ -159,19 +165,19 @@ fun LazyListScope.talkItems(t: Talk, title: String, hint: String) {
                     Text("Spoiler", style = Type.small, color = if (spoiler) c.onDone else c.mute)
                 }
             }) { text, done ->
-                core.act(t.path, json("episode_number" to t.episode, "content" to text, "is_spoiler" to spoiler), failed = { done(false) }) { done(true); spoiler = false; scope.launch { t.load(true) } }
+                core.act(t.path, json("episode_number" to t.episode, "content" to text, "is_spoiler" to spoiler), failed = { done(false) }) { done(true); spoiler = false; t.load(true) }
             }
         }
     }
     val list = t.list
     items(list.orEmpty(), { "talk-${it.optInt("id")}" }) { m -> Remark(m, t) }
     item("talk-tail") {
-        val scope = rememberCoroutineScope(); val error = t.error
+        val error = t.error
         when {
-            error != null -> Trouble(error) { scope.launch { t.load(list == null) } }
+            error != null -> Trouble(error) { t.load(list == null) }
             list == null -> Waiting(Trays.links)
             list.isEmpty() -> Note("Belum ada komentar untuk episode ini.", Modifier.padding(vertical = 14.dp))
-            t.more -> Quiet(if (t.busy) "Memuat" else "Komentar lainnya", Modifier.fillMaxWidth()) { scope.launch { t.load(false) } }
+            t.more -> Quiet(if (t.busy) "Memuat" else "Komentar lainnya", Modifier.fillMaxWidth()) { t.load(false) }
         }
     }
 }

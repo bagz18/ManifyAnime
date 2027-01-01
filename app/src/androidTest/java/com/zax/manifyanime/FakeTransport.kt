@@ -3,7 +3,9 @@ package com.zax.manifyanime
 import android.content.Context
 import android.os.SystemClock
 import com.zax.manifyanime.data.*
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Collections
@@ -47,8 +49,11 @@ class FakeTransport(private val context: Context) : Transport {
         return ok("data" to base)
     }
 
+    /** Like the real connection, a request that has left cannot be called back, however often the screen changes its mind. */
+    private suspend fun wire(time: Long) = withContext(NonCancellable) { delay(time) }
+
     override suspend fun call(route: String, body: JSONObject?, method: String): JSONObject {
-        delay(40)
+        wire(120)
         if (offline) throw java.io.IOException("no network")
         val path = route.substringBefore('?')
         if (body != null) posted += path to JSONObject(body.toString())
@@ -87,7 +92,7 @@ class FakeTransport(private val context: Context) : Transport {
     companion object { const val MOVING = "https://www.gstatic.com/webp/animated/1.webp" }
 
     override suspend fun streams(anime: Int, episode: Int): List<Stream> {
-        delay(60)
+        wire(160)
         opened += "$anime:$episode"
         posted += "streams" to json("anime_id" to anime, "episode_id" to episode)
         val video = "https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4"

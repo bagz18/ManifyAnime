@@ -5,6 +5,7 @@
 - Video dari sebagian sumber tidak bisa diputar. Aplikasi mengaku sebagai Chrome di Windows, sesuai saran server, dan situs sumber menolaknya. Sekarang ponsel memakai identitasnya sendiri, dan saran server baru dicoba kalau sumbernya menolak.
 - Sumber yang menolak langsung dilewati, tanpa menunggu tiga kali percobaan.
 - Pesan gagal menyertakan kode, supaya penyebabnya mudah dicari.
+- Pencarian dan komentar kadang macet di tampilan memuat walau server sudah menjawab.
 - Tes otomatis kini memutar episode sungguhan dari server sungguhan.
 
 ## 0.3.0

@@ -30,6 +30,7 @@ import com.zax.manifyanime.Manify
 import com.zax.manifyanime.data.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.net.URLEncoder
 
 private fun q(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -46,16 +47,19 @@ private class Results(val key: String) {
     var total by mutableIntStateOf(0); private set
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null)
-    suspend fun more() {
+    /** Runs outside the screen: a layout change must not throw away an answer that is on its way, or the page stays empty. */
+    fun more() {
         if (busy || page >= pages) return
         busy = true; error = null
-        try {
-            val r = Manify.core.net.call("$key&page=${page + 1}&limit=24")
-            val have = list.map { it.id }.toSet()
-            list += r.rows().map { Anime.of(it) }.filter { it.id > 0 && it.id !in have }.distinctBy { it.id }
-            val p = r.optJSONObject("pagination")
-            page++; pages = p?.optInt("total_pages") ?: 1; total = p?.optInt("total_items") ?: list.size
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.told() } finally { busy = false }
+        Manify.core.scope.launch {
+            try {
+                val r = Manify.core.net.call("$key&page=${page + 1}&limit=24")
+                val have = list.map { it.id }.toSet()
+                list += r.rows().map { Anime.of(it) }.filter { it.id > 0 && it.id !in have }.distinctBy { it.id }
+                val p = r.optJSONObject("pagination")
+                page++; pages = p?.optInt("total_pages") ?: 1; total = p?.optInt("total_items") ?: list.size
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.told() } finally { busy = false }
+        }
     }
 }
 private val recent = ArrayDeque<Results>()
