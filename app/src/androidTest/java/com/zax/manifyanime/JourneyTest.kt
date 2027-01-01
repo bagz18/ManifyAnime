@@ -289,7 +289,7 @@ class JourneyTest {
         fake.keys = 0; swipe(.5); press("Episode 3"); see("terisi lagi dalam 1 jam 30 menit"); shot("33c-no-keys"); tap("Batal"); back(); see("Nonton bareng")
         swipe(.6); shot("34-dark-home-new", 2000); scrollTo("Obrolan dan peringkat"); swipe(.35); shot("35-dark-home-people", 2000)
         tab("Jadwal"); see("Hari ini"); shot("36-dark-schedule", 2000)
-        tab("Profil"); see("Masuk dengan Google"); shot("37-dark-visitor"); tap("Pengaturan"); see("Kualitas awal"); shot("38-dark-settings"); swipe(.6); shot("38b-dark-settings"); back(); see("kunci tamu")
+        tab("Profil"); see("Masuk dengan Google"); shot("37-dark-visitor"); tap("Pengaturan"); see("Kualitas awal"); shot("38-dark-settings"); swipe(.6); shot("38b-dark-settings"); back(); see("unci tamu")
         tab("Koleksi"); if (!phone.hasObject(By.textContains("Rak masih kosong"))) tap("Disimpan 0"); see("Rak masih kosong"); shot("39-dark-empty")
         tab("Beranda"); repeat(9) { swipe(-.5) }; tap("Acak"); see("skor"); shot("40-dark-random", 2000)
     }

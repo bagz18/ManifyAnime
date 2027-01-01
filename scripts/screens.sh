@@ -6,7 +6,7 @@ adb install -r -g app-debug.apk && adb install -r -g app-debug-androidTest.apk |
 # A slow emulator may announce that its own launcher hangs; that must not cover the app
 adb shell settings put global hide_error_dialogs 1
 adb logcat -c
-case $part in member) only="";; party) only="-e class $pkg.JourneyTest#party,$pkg.JourneyTest#offline";; *) only="-e class $pkg.JourneyTest#$part";; esac
+case $part in member) only="";; party) only="-e class $pkg.JourneyTest#party,$pkg.JourneyTest#hosting,$pkg.JourneyTest#offline";; *) only="-e class $pkg.JourneyTest#$part";; esac
 adb shell am instrument -w -r $only -e part "$part" $pkg.test/androidx.test.runner.AndroidJUnitRunner > out/$part.txt
 # The debug build may read its own folder, which works the same on every Android version
 adb exec-out run-as $pkg tar cf - -C files shots | tar xf - -C out
