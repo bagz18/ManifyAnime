@@ -103,7 +103,7 @@ private fun HomeTop(offline: Boolean) {
         Text("Manify", Modifier.weight(1f).semantics { heading() }, style = Type.title.copy(fontSize = 36.sp))
         if (offline) Note("Salinan offline", Modifier.padding(end = 10.dp))
         val user = me
-        if (signed && user != null) Box(Modifier.press("Buka profil") { nav.tab("profile") }.padding(3.dp).semantics { contentDescription = "Profil ${user.str("name")}" }) { Avatar(imageUrl(user.str("avatar_url")), user.str("name").ifEmpty { user.str("username") }, 42.dp) }
+        if (signed && user != null) Box(Modifier.press("Buka profil") { nav.tab("profile") }.padding(3.dp).semantics { contentDescription = "Profil ${user.str("name")}" }) { Avatar(imageUrl(user.str("avatar_url")), user.str("name").ifEmpty { user.str("username") }, 42.dp, plus = user.flag("is_premium")) }
         else if (!signed) Text("Masuk", Modifier.press("Buka profil") { nav.tab("profile") }.background(c.tile).padding(horizontal = 18.dp, vertical = 14.dp), style = Type.strong)
     }
 }
@@ -309,7 +309,7 @@ private fun People() {
                 chat.takeLast(if (windowWidth >= 385.dp && LocalDensity.current.fontScale < 1.15f) 3 else 2).forEach { m ->
                     Column {
                         Text(m.str("display_name").ifEmpty { m.str("username") }, style = Type.small, color = Color(0xFFA9DCFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(m.str("text").ifEmpty { "Lampiran" }, style = Type.note, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(brief(m.str("text")).ifEmpty { "Lampiran" }, style = Type.note, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -321,7 +321,7 @@ private fun People() {
                 if (ranks.isEmpty()) Text("Peringkat", style = Type.head)
                 ranks.take(3).forEach { r ->
                     Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                        Avatar(imageUrl(r.str("avatar_url")), r.str("username"), 36.dp)
+                        Avatar(imageUrl(r.str("avatar_url")), r.str("username"), 36.dp, plus = r.flag("is_premium"))
                         Column {
                             Text(r.str("username"), style = Type.strong.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("Level ${r.optInt("level")}", style = Type.small, color = c.mute, maxLines = 1)

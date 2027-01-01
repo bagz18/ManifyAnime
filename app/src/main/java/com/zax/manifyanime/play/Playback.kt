@@ -18,7 +18,9 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -33,11 +35,14 @@ import com.zax.manifyanime.data.Told
 import com.zax.manifyanime.data.Watch
 import com.zax.manifyanime.data.finished
 import com.zax.manifyanime.data.json
+import com.zax.manifyanime.data.pick
 import com.zax.manifyanime.data.str
 import com.zax.manifyanime.data.told
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -74,7 +79,8 @@ private object Brisk : DefaultLoadErrorHandlingPolicy() {
 /** One viewing session: sources, progress, the next episode and watch-party sync. Lives as long as the player screen. */
 @OptIn(UnstableApi::class)
 @Stable
-class Playback(context: Context, private val core: Core, private val scope: CoroutineScope, first: Watch) : Player.Listener {
+class Playback(private val context: Context, private val core: Core, parent: CoroutineScope, first: Watch) : Player.Listener {
+    private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     val player: ExoPlayer = ExoPlayer.Builder(context)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true).build()
@@ -95,11 +101,18 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
     /** Set once when the room has closed. */
     var over by mutableStateOf<String?>(null); private set
     var detail: Detail? = null
+    /** Width of the picture for each unit of height. */
+    var shape by mutableFloatStateOf(16f / 9f); private set
+    val quality get() = streams.getOrNull(active)?.quality.orEmpty()
+    /** Plays from the phone's own storage. */
+    val kept get() = streams.getOrNull(active)?.url?.startsWith("content:") == true
 
     private var job: Job? = null
     private var wants = first.playing
     private var started = false
-    private var tried = 0
+    /** Sources of this episode that have failed, and the quality to stay close to meanwhile. */
+    private val dead = mutableSetOf<Int>()
+    private var aim = 0
     private var asHls = false
     private var posed = false
     /** What went wrong last, in a number that can be passed on. */
@@ -125,21 +138,24 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
         scope.launch { while (true) { delay(4000); if (inParty && !asleep) follow() } }
     }
 
-    fun open(next: Watch) {
+    /** A saved copy on the phone plays first, which costs no data and works without a connection. [online] passes it over. */
+    fun open(next: Watch, online: Boolean = false) {
         save(true)
         job?.cancel()
         player.stop(); player.clearMediaItems()
-        item = next; streams = emptyList(); active = 0; tried = 0; started = false; waiting = true; stepped = false; lost = false; fault = 0
+        item = next; streams = emptyList(); active = 0; dead.clear(); started = false; waiting = true; stepped = false; lost = false; fault = 0
         savedAt = -1; sentAt = -1; buffered = 0
         position = next.seconds * 1000L; duration = next.length * 1000L
         phase = Phase.Loading
         job = scope.launch {
+            val kept = if (online) null else core.shelf.file(next.episode)
+            if (kept != null) { streams = listOf(kept); aim = kept.lines; load(0, position); return@launch }
             val result = runCatching { core.net.streams(next.anime, next.episode) }
             (result.exceptionOrNull() as? CancellationException)?.let { throw it }
             result.onSuccess { found ->
                 streams = found
                 if (found.isEmpty()) phase = Phase.Failed("Video episode ini belum tersedia.")
-                else load(found.indexOfFirst { it.quality == core.store.quality }.coerceAtLeast(0), position)
+                else { aim = wish(found); load(best(), position) }
             }.onFailure { lost = it !is Told; phase = Phase.Failed(it.told()) }
         }
     }
@@ -156,21 +172,38 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
         http.setDefaultRequestProperties(s.manners)
         val media = MediaItem.Builder().setUri(Uri.parse(s.url)).setMimeType(if (hls) MimeTypes.APPLICATION_M3U8 else mimeOf(s.url, s.format))
             .setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).setArtist("Episode ${item.number}").setArtworkUri(item.poster.takeIf { it.isNotEmpty() }?.let(Uri::parse)).build()).build()
-        player.setMediaSource(DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(Brisk).createMediaSource(media), at.coerceAtLeast(0))
+        player.setMediaSource(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)).setLoadErrorHandlingPolicy(Brisk).createMediaSource(media), at.coerceAtLeast(0))
         player.setPlaybackSpeed(speed)
         player.playWhenReady = wants && !asleep
         player.prepare()
     }
 
-    /** Another source at the same moment, up to five before giving up. */
+    /** What to aim for: the quality chosen before, or else no more lines than this screen can show. */
+    private fun wish(all: List<Stream>): Int {
+        val asked = core.store.quality
+        all.firstOrNull { it.quality == asked }?.let { return it.lines }
+        val side = context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
+        return if (asked.isNotEmpty()) asked.filter { it.isDigit() }.toIntOrNull() ?: side else side.coerceAtLeast(480)
+    }
+    private fun best() = pick(streams, aim, dead, troubled()) ?: 0
+    private fun troubled(): Set<String> { val now = SystemClock.elapsedRealtime(); return trouble.filterValues { now - it < 600_000 }.keys }
+
+    /** Another source at the same moment: the same quality elsewhere if there is one. Gives up after eight. */
     private fun failed() {
-        tried++
-        if (tried < minOf(streams.size, 5)) load((active + 1) % streams.size, position)
+        if (kept) { open(now(), online = true); return }
+        dead += active
+        streams.getOrNull(active)?.let { trouble[it.host] = SystemClock.elapsedRealtime() }
+        val next = if (dead.size < 8) pick(streams, aim, dead, troubled()) else null
+        if (next != null) load(next, position)
         else { player.stop(); phase = Phase.Failed(if (lost) "Koneksi terputus. Video lanjut sendiri begitu tersambung lagi." else "Video tidak bisa dimuat. Coba lagi, atau pilih kualitas lain." + if (fault != 0) " (kode $fault)" else "") }
     }
     /** Addresses expire, so trying again asks the server for fresh ones. */
-    fun retry() = open(item.copy(seconds = (position / 1000).toInt(), length = (duration / 1000).toInt()))
-    fun choose(index: Int) { core.store.quality = streams[index].quality; tried = 0; load(index, position) }
+    fun retry() = open(now())
+    private fun now() = item.copy(seconds = (position / 1000).toInt(), length = (duration / 1000).toInt())
+    fun choose(quality: String) {
+        aim = streams.firstOrNull { it.quality == quality }?.lines ?: return
+        core.store.quality = quality; dead.clear(); load(best(), position)
+    }
 
     fun toggle() {
         if (following) {
@@ -204,11 +237,15 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
         if (playbackState == Player.STATE_READY) {
             val fresh = phase == Phase.Loading
             phase = Phase.Ready; started = true
+            streams.getOrNull(active)?.let { trouble.remove(it.host) }
             if (fresh && item.host) tell(if (wants) "play" else "pause")
         } else if (playbackState == Player.STATE_ENDED && started) {
             position = duration; save(true)
             if (following) scope.launch { follow() } else phase = Phase.Ended
         }
+    }
+    override fun onVideoSizeChanged(videoSize: VideoSize) {
+        if (videoSize.width > 0 && videoSize.height > 0) shape = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
     }
     override fun onPlayerError(error: PlaybackException) {
         lost = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
@@ -294,5 +331,11 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
         if (following) part()
         job?.cancel()
         player.removeListener(this); session.release(); player.release()
+        scope.cancel()
+    }
+
+    private companion object {
+        /** Hosts that failed, and when. Shared by all episodes, so the next one does not run into the same wall. */
+        val trouble = HashMap<String, Long>()
     }
 }

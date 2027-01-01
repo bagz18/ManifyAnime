@@ -29,6 +29,8 @@ import org.json.JSONTokener
 class MainActivity : ComponentActivity() {
     /** True while the app is shrunk to a floating video. */
     val floating = mutableStateOf(false)
+    /** True from the moment someone leaves with a video running until they are back. Panels and dialogs step aside at once, so only the picture comes along. */
+    val leaving = mutableStateOf(false)
     /** Set by the player while a video is running, so leaving the app shrinks it instead of stopping it. */
     var canFloat = false
         set(value) {
@@ -50,13 +52,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val core = Manify.core
         setContent {
-            val theme by core.store.theme.collectAsState()
+            val theme by core.store.theme.collectAsState(); val size by core.store.size.collectAsState()
             val night = theme == "dark" || theme == "system" && isSystemInDarkTheme()
             LaunchedEffect(night) {
                 val bars = if (night) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(bars, bars)
             }
-            ManifyTheme(theme) { App(this) }
+            ManifyTheme(theme, size) { App(this) }
         }
         if (savedInstanceState == null) core.callback(intent.data)
         importWebVersion()
@@ -68,11 +70,13 @@ class MainActivity : ComponentActivity() {
     }
     override fun onStart() { super.onStart(); Manify.core.awake() }
 
-    fun float() { if (canFloat) runCatching { enterPictureInPictureMode(shape().build()) } }
+    fun float() { if (canFloat) { leaving.value = true; if (runCatching { enterPictureInPictureMode(shape().build()) }.getOrDefault(false) != true) leaving.value = false } }
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        if (canFloat) leaving.value = true
         if (Build.VERSION.SDK_INT < 31) float()
     }
+    override fun onResume() { super.onResume(); leaving.value = false }
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         floating.value = isInPictureInPictureMode

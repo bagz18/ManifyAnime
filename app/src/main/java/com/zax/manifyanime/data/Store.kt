@@ -22,7 +22,9 @@ class Store(context: Context) {
         prefs.getString("theme", null) ?: if (prefs.contains("night")) (if (prefs.getBoolean("night", false)) "dark" else "light") else "system"
     )
     val autoplay = MutableStateFlow(prefs.getBoolean("autoplay", true))
-    /** Whether comment banners may move. */
+    /** "small", "large", or nothing for what suits the screen. */
+    val size = MutableStateFlow(prefs.getString("size", "").orEmpty())
+    /** Whether the banners and pictures of Plus members may move. */
     val motion = MutableStateFlow(prefs.getBoolean("motion", true))
     var quality: String
         get() = prefs.getString("quality", "").orEmpty()
@@ -99,6 +101,7 @@ class Store(context: Context) {
     }
 
     fun setTheme(value: String) { theme.value = value; prefs.edit().putString("theme", value).apply() }
+    fun setSize(value: String) { size.value = value; prefs.edit().putString("size", value).apply() }
     fun setMotion(value: Boolean) { motion.value = value; prefs.edit().putBoolean("motion", value).apply() }
     fun setAutoplay(value: Boolean) { autoplay.value = value; prefs.edit().putBoolean("autoplay", value).apply() }
 

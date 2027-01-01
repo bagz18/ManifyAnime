@@ -41,7 +41,7 @@ private const val PAGE = 50
 
 @Composable
 fun DetailScreen(id: Int, hero: String) {
-    val core = Manify.core; val store = core.store; val gate = LocalGate.current; val nav = LocalNav.current
+    val core = Manify.core; val store = core.store; val gate = LocalGate.current; val nav = LocalNav.current; val keeper = LocalKeeper.current
     val page = load("anime/$id", 300_000, true)
     val detail = page.read { Detail.of(it) }
     val anime = detail?.anime ?: core.seeds[id]
@@ -116,7 +116,7 @@ fun DetailScreen(id: Int, hero: String) {
             LazyRow(Modifier.bleed(), contentPadding = PaddingValues(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(Gap)) { items(similar, { it.id }) { a -> PosterTile(a, "like$id", Modifier.size(150.dp, 244.dp), episodes(a)) } }
         }
     }
-    held?.let { e -> EpisodeSheet(e, list, watched, { held = null }) { gate.play(detail!!.watch(e)) } }
+    held?.let { e -> EpisodeSheet(e, list, watched, { held = null }, { gate.ask(detail!!.watch(e)) { w -> keeper.ask(w) } }) { gate.play(detail!!.watch(e)) } }
 }
 
 @Composable
@@ -213,15 +213,16 @@ private fun EpisodeTile(e: Episode, modifier: Modifier, done: Boolean, progress:
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EpisodeSheet(e: Episode, list: List<Episode>, watched: Set<Int>, close: () -> Unit, play: () -> Unit) {
+private fun EpisodeSheet(e: Episode, list: List<Episode>, watched: Set<Int>, close: () -> Unit, keep: () -> Unit, play: () -> Unit) {
     val store = Manify.core.store; val done = e.id in watched; val before = list.filter { it.number <= e.number }.map { it.id }
-    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true), shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), containerColor = if (c.night) c.tile else c.tray, contentColor = c.ink) {
-        Column(Modifier.padding(start = Edge, end = Edge, bottom = 20.dp), Arrangement.spacedBy(Gap)) {
+    if (!LocalAlone.current) ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true), shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), containerColor = if (c.night) c.tile else c.tray, contentColor = c.ink) {
+        Fitted { Column(Modifier.padding(start = Edge, end = Edge, bottom = 20.dp), Arrangement.spacedBy(Gap)) {
             Text("Episode ${e.number}", Modifier.padding(start = 6.dp, bottom = 10.dp), style = Type.title)
             val ground = if (c.night) c.done else c.tile
             Action("Putar", Modifier.fillMaxWidth(), Icons.Play) { close(); play() }
+            if (!Manify.core.shelf.has(e.id)) Quiet("Unduh", Modifier.fillMaxWidth(), Icons.Down, ground) { close(); keep() }
             Quiet(if (done) "Tandai belum ditonton" else "Tandai sudah ditonton", Modifier.fillMaxWidth(), if (done) Icons.Close else Icons.Check, ground) { store.mark(listOf(e.id), !done); close() }
             if (before.size > 1) Quiet("Tandai sudah ditonton sampai sini", Modifier.fillMaxWidth(), Icons.Check, ground) { store.mark(before, true); close() }
-        }
+        } }
     }
 }

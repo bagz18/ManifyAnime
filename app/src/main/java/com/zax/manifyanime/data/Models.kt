@@ -16,9 +16,9 @@ fun JSONObject.rows(key: String = "data"): List<JSONObject> {
     val array = optJSONArray(key) ?: return emptyList()
     return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
 }
-fun JSONObject.words(key: String): List<String> {
+fun JSONObject.words(key: String, least: Int = 2): List<String> {
     val array = optJSONArray(key) ?: return emptyList()
-    return (0 until array.length()).map { array.optString(it).trim() }.filter { it.length > 1 }
+    return (0 until array.length()).map { array.optString(it).trim() }.filter { it.length >= least }
 }
 /** The server is not consistent about flags: true, 1 and "1" all mean yes. */
 fun JSONObject.flag(key: String): Boolean = when (val v = opt(key)) {
@@ -28,6 +28,16 @@ fun JSONObject.flag(key: String): Boolean = when (val v = opt(key)) {
     else -> false
 }
 fun json(vararg fields: Pair<String, Any?>): JSONObject = JSONObject().apply { fields.forEach { (k, v) -> put(k, v) } }
+
+private val googlePicture = Regex("^(https://lh\\d+\\.googleusercontent\\.com/.+)=[swh]\\d+[\\w-]*$")
+/**
+ * Google sends a profile picture in any size, moving or still, depending on how its address ends.
+ * [kind] is "rwa" for a moving WebP, "rg" for a GIF and "k" for a still. Other addresses stay as they are.
+ */
+fun avatarUrl(raw: String, kind: String, side: Int = 160): String {
+    val url = imageUrl(raw)
+    return googlePicture.find(url)?.let { "${it.groupValues[1]}=s$side-c-$kind" } ?: url
+}
 
 /** Server paths arrive absolute, rooted at the host, or rooted at the API storage folder. */
 fun imageUrl(raw: String): String = when {
@@ -156,6 +166,11 @@ data class Stream(val url: String, val quality: String, val format: String, val 
     val agent: String? get() = headers.entries.firstOrNull { it.key.equals("user-agent", true) }?.value
     /** Everything the host needs to hear besides a name. */
     val manners: Map<String, String> get() = headers.filterKeys { !it.equals("user-agent", true) }
+    val host: String get() = url.substringAfter("://").substringBefore('/')
+    /** Lines in the picture, 0 when the source picks for itself. */
+    val lines: Int get() = quality.filter { it.isDigit() }.toIntOrNull() ?: 0
+    /** One file that can be kept, unlike a playlist of pieces. */
+    val whole: Boolean get() = !format.contains("hls", true) && !format.contains("dash", true) && !url.substringBefore('?').lowercase().let { it.endsWith(".m3u8") || it.endsWith(".mpd") }
     companion object {
         private val allowed = setOf("user-agent", "referer", "origin", "accept")
         private fun headers(o: JSONObject?): Map<String, String> = o?.keys()?.asSequence()
@@ -172,6 +187,18 @@ data class Stream(val url: String, val quality: String, val format: String, val 
         }
     }
 }
+
+/** One entry per quality, sharpest first, however many hosts offer it. */
+fun qualities(all: List<Stream>): List<String> = all.sortedByDescending { it.lines }.map { it.quality }.distinct()
+
+/**
+ * The best source for a wish. The same quality comes first, then the nearest lower one, then a higher one.
+ * Among equals a host that caused [trouble] lately waits behind the others, and sources in [dead] are out.
+ */
+fun pick(all: List<Stream>, lines: Int, dead: Set<Int> = emptySet(), trouble: Set<String> = emptySet()): Int? =
+    all.indices.filter { it !in dead }.minWithOrNull(
+        compareBy<Int> { i -> val gap = all[i].lines - lines; if (gap == 0) 0 else if (gap < 0) -gap else 10_000 + gap }.thenBy { all[it].host in trouble }.thenBy { it },
+    )
 
 /** Banner behind a Plus member's comments, often a moving picture. x and y say which part must stay in view, from -1 to 1. */
 data class Backdrop(val url: String, val x: Float, val y: Float) {

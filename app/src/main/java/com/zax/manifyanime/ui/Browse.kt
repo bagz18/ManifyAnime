@@ -208,6 +208,8 @@ private fun Airing(a: Anime, today: Boolean) {
 fun LibraryScreen() {
     val core = Manify.core; val store = core.store; val nav = LocalNav.current; val gate = LocalGate.current
     val saved by store.saved.collectAsState(); val history by store.history.collectAsState()
+    val kept by core.shelf.items.collectAsState(); val states by core.shelf.states.collectAsState(); val keeper = LocalKeeper.current
+    FollowShelf()
     var part by rememberSaveable { mutableStateOf(if (saved.isEmpty() && history.isNotEmpty()) "history" else "saved") }
     LazyVerticalGrid(
         GridCells.Fixed(gridColumns), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 24.dp),
@@ -216,12 +218,23 @@ fun LibraryScreen() {
         item("head", wholeRow) {
             Column(Modifier.windowInsetsPadding(topEdge).padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
                 Text("Koleksi", Modifier.semantics { heading() }, style = Type.title)
-                Choices(listOf("saved" to "Disimpan ${saved.size}", "history" to "Riwayat ${history.size}"), part) { part = it }
+                Choices(listOf("saved" to "Disimpan ${saved.size}", "history" to "Riwayat ${history.size}", "kept" to "Unduhan ${kept.size}"), part) { part = it }
             }
         }
         if (part == "saved") {
             if (saved.isEmpty()) item("none", wholeRow) { Blank("Rak masih kosong", "Simpan anime dari halamannya. Yang kamu simpan tetap bisa dibuka di sini saat offline.", "Cari anime", Icons.Search) { nav.tab("search") } }
             itemsIndexed(saved, { _, a -> a.id }) { _, a -> PosterTile(Anime(a.id, a.title, a.poster), "shelf", Modifier.fillMaxWidth().aspectRatio(.5f)) }
+        } else if (part == "kept") {
+            if (kept.isEmpty()) item("none", wholeRow) { Blank("Belum ada unduhan", "Ketuk Unduh di halaman nonton. Berkasnya masuk ke folder Download/ManifyAnime dan bisa ditonton di sini tanpa internet.", "Cari anime", Icons.Search) { nav.tab("search") } }
+            itemsIndexed(kept, { _, k -> "k${k.watch.episode}" }, { _, _ -> GridItemSpan(maxLineSpan) }) { _, k ->
+                val w = k.watch; val f = states[w.episode]; val ready = f?.state == Fetch.State.Ready
+                Row(Modifier.height(100.dp), Arrangement.spacedBy(Gap)) {
+                    StripTile(w.title, w.poster, Modifier.weight(1f).fillMaxHeight(), unit = "Episode ${number(w.number)}, ${told(f)}", progress = if (f != null && !ready && f.state != Fetch.State.Failed) f.share else -1f) {
+                        if (f?.state == Fetch.State.Failed) gate.ask(w) { keeper.ask(w) } else if (ready) gate.play(w) else core.say("Tunggu sampai unduhannya selesai.")
+                    }
+                    Tile(Modifier.width(52.dp).fillMaxHeight().semantics { contentDescription = (if (ready) "Hapus unduhan " else "Batalkan unduhan ") + "${w.title} episode ${w.number}" }, onClick = { keeper.removing = w }) { Glyph(if (ready) Icons.Trash else Icons.Close, 18.dp, Modifier.align(Alignment.Center), c.mute) }
+                }
+            }
         } else {
             if (history.isEmpty()) item("none", wholeRow) { Blank("Belum ada tontonan", "Episode yang kamu putar tercatat di sini, lengkap dengan menit terakhirnya.", "Cari anime", Icons.Search) { nav.tab("search") } }
             itemsIndexed(history, { _, w -> "h${w.episode}" }, { _, _ -> GridItemSpan(maxLineSpan) }) { _, w ->

@@ -72,7 +72,7 @@ object Trays {
     val pair = listOf(Cell(0, 0, 2, 3), Cell(2, 0, 2, 3))
     /** Poster, score, episode count, facts, save, format. */
     val detail = listOf(Cell(0, 0, 2, 3), Cell(2, 0, 1, 1), Cell(3, 0, 1, 1), Cell(2, 1, 2, 1), Cell(2, 2, 1, 1), Cell(3, 2, 1, 1))
-    /** Next episode, quality, speed, watch party, autoplay, save. */
+    /** Next episode, quality, speed, watch party, download, save. */
     val player = listOf(Cell(0, 0, 2, 1), Cell(2, 0, 1, 1), Cell(3, 0, 1, 1), Cell(0, 1, 2, 1), Cell(2, 1, 1, 1), Cell(3, 1, 1, 1))
     /** Level, then three totals. */
     val profile = listOf(Cell(0, 0, 2, 2), Cell(2, 0, 2, 1), Cell(2, 1, 1, 1), Cell(3, 1, 1, 1))
@@ -91,7 +91,7 @@ object Trays {
 val windowWidth: Dp
     @Composable get() = LocalConfiguration.current.screenWidthDp.dp
 val windowHeight: Dp
-    @Composable get() = LocalConfiguration.current.screenHeightDp.dp
+    @Composable get() = (LocalConfiguration.current.screenHeightDp / LocalFit.current).dp
 
 /** Status bar, or the camera cut-out where that reaches lower. */
 val topEdge: WindowInsets

@@ -1,5 +1,6 @@
 package com.zax.manifyanime.ui
 
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -9,11 +10,13 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -48,12 +51,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import com.zax.manifyanime.Manify
 import com.zax.manifyanime.data.Backdrop
 import com.zax.manifyanime.data.Load
 import com.zax.manifyanime.data.OFFLINE
+import com.zax.manifyanime.data.avatarUrl
 import org.json.JSONObject
 
 @Composable
@@ -121,11 +126,28 @@ fun Field(
     )
 }
 
+/** Pictures move only for Plus members, and never for someone who switched that off here or on the phone. */
 @Composable
-fun Avatar(url: String, name: String, size: Dp, modifier: Modifier = Modifier) {
+fun mayMove(plus: Boolean): Boolean {
+    val context = LocalContext.current
+    val wanted by Manify.core.store.motion.collectAsState()
+    val calm = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    return plus && wanted && !calm
+}
+@Composable
+fun loaderFor(moving: Boolean): ImageLoader {
+    val context = LocalContext.current
+    return if (moving) (context.applicationContext as Manify).moving else SingletonImageLoader.get(context)
+}
+
+@Composable
+fun Avatar(url: String, name: String, size: Dp, modifier: Modifier = Modifier, plus: Boolean = false) {
+    val moving = mayMove(plus)
+    // Android 8 cannot play moving WebP, so it asks for the larger GIF.
+    val address = remember(url, moving, size) { avatarUrl(url, if (!moving) "k" else if (Build.VERSION.SDK_INT >= 28) "rwa" else "rg", if (size > 60.dp) 256 else 160) }
     Box(modifier.size(size).clip(CircleShape).background(c.done), Alignment.Center) {
         Text(name.trim().take(1).uppercase(), style = if (size > 60.dp) Type.title else Type.item, color = c.onDone)
-        if (url.isNotEmpty()) AsyncImage(url, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        if (address.isNotEmpty()) AsyncImage(address, null, imageLoader = loaderFor(moving), modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
     }
 }
 
@@ -137,7 +159,7 @@ fun Waiting(cells: List<Cell>, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Note(text: String, modifier: Modifier = Modifier) = Text(text, modifier, style = Type.note, color = c.mute)
+fun Note(text: String, modifier: Modifier = Modifier, align: TextAlign? = null) = Text(text, modifier, style = Type.note, color = c.mute, textAlign = align)
 
 @Composable
 fun Trouble(text: String, modifier: Modifier = Modifier, retry: () -> Unit) {
@@ -188,23 +210,32 @@ fun Tag(text: String, modifier: Modifier = Modifier, color: Color = c.sky, ink: 
 /** A Plus member's banner. The shade keeps white text readable whatever the picture does. */
 @Composable
 fun BoxScope.Banner(b: Backdrop) {
-    val context = LocalContext.current
-    val wanted by Manify.core.store.motion.collectAsState()
-    val calm = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     AsyncImage(
-        b.url, null, imageLoader = if (wanted && !calm) (context.applicationContext as Manify).moving else SingletonImageLoader.get(context),
+        b.url, null, imageLoader = loaderFor(mayMove(true)),
         modifier = Modifier.matchParentSize(), alignment = BiasAlignment(b.x, b.y), contentScale = ContentScale.Crop,
     )
     Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(c.deep.copy(alpha = .76f), c.deep.copy(alpha = .60f)))))
 }
 
+/** Ground for buttons inside a dialog, which itself lies on a tile at night. */
+val inset: Color
+    @Composable get() = if (c.night) c.done else c.tile
+
+/** True while the app is only a floating video. Dialogs and sheets are windows of their own and would cover it. */
+val LocalAlone = staticCompositionLocalOf { false }
+
 @Composable
 fun Ask(title: String, text: String, close: () -> Unit, actions: @Composable ColumnScope.() -> Unit) {
-    Dialog(close) {
-        Column(Modifier.fillMaxWidth().widthIn(max = 420.dp).clip(RoundedCornerShape(30.dp)).background(if (c.night) c.tile else c.tray).padding(20.dp), Arrangement.spacedBy(8.dp)) {
-            Text(title, style = Type.head.copy(fontSize = Type.head.fontSize * 1.1f))
-            Text(text, Modifier.padding(top = 4.dp, bottom = 12.dp), color = c.mute)
-            actions()
+    if (!LocalAlone.current) Dialog(close) {
+        Fitted {
+            Column(
+                Modifier.fillMaxWidth().widthIn(max = 420.dp).clip(RoundedCornerShape(28.dp)).background(if (c.night) c.tile else c.tray).verticalScroll(rememberScrollState()).padding(20.dp),
+                Arrangement.spacedBy(8.dp),
+            ) {
+                Text(title, Modifier.semantics { heading() }, style = Type.head.copy(fontSize = Type.head.fontSize * 1.1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (text.isNotEmpty()) Text(text, Modifier.padding(top = 4.dp, bottom = 12.dp), color = c.mute, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                actions()
+            }
         }
     }
 }

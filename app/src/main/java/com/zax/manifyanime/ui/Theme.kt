@@ -1,5 +1,6 @@
 package com.zax.manifyanime.ui
 
+import android.util.DisplayMetrics
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -9,6 +10,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -16,6 +18,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -23,6 +28,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.zax.manifyanime.R
@@ -66,13 +72,33 @@ object Type {
     private fun tall(size: Int, line: Double, weight: Int) =
         TextStyle(fontFamily = Tall, fontWeight = FontWeight(weight), fontSize = size.sp, lineHeight = line.em, lineHeightStyle = snug)
     val item = tall(20, 1.02, 750)
-    val head = tall(30, .98, 850)
-    val title = tall(42, .93, 850)
+    val head = tall(27, .98, 850)
+    val title = tall(38, .93, 850)
     val figure = tall(64, .86, 850)
 }
 
+/** How much smaller or larger than drawn everything appears. */
+val LocalFit = staticCompositionLocalOf { 1f }
+
+/**
+ * Screens are drawn for a phone 430 dp across. A narrower one shows the same picture a little smaller, instead of fewer and larger pieces.
+ * Measured from the panel itself and the density its maker chose, so whoever enlarges the display in the phone's settings still gets what they asked for.
+ */
+fun fit(side: Int, density: Int): Float = if (side <= 0 || density <= 0) .93f else (side * 160f / density / 430f).coerceIn(.84f, 1f)
+/** The person's own wish on top of that. */
+fun wish(size: String): Float = when (size) { "small" -> .9f; "large" -> 1.13f; else -> 1f }
+
+/** Dialogs and sheets open in a window of their own, which starts again from the phone's density. */
 @Composable
-fun ManifyTheme(mode: String, content: @Composable () -> Unit) {
+fun Fitted(content: @Composable () -> Unit) {
+    val d = LocalDensity.current; val fit = LocalFit.current
+    CompositionLocalProvider(LocalDensity provides remember(d, fit) { Density(d.density * fit, d.fontScale) }, content = content)
+}
+
+@Composable
+fun ManifyTheme(mode: String, size: String = "", content: @Composable () -> Unit) {
+    val view = LocalView.current; val config = LocalConfiguration.current
+    val own = remember(config) { view.display?.mode.let { fit(minOf(it?.physicalWidth ?: 0, it?.physicalHeight ?: 0), DisplayMetrics.DENSITY_DEVICE_STABLE) } }
     val night = when (mode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     val p = if (night) Night else Day
     val scheme = (if (night) darkColorScheme() else lightColorScheme()).copy(
@@ -81,7 +107,7 @@ fun ManifyTheme(mode: String, content: @Composable () -> Unit) {
         surfaceContainerLow = if (night) p.tile else p.tray, surfaceContainer = p.tile, surfaceContainerHigh = p.tile, surfaceContainerHighest = p.tile,
     )
     MaterialTheme(scheme) {
-        CompositionLocalProvider(LocalPalette provides p, LocalContentColor provides p.ink, LocalTextStyle provides Type.body, content = content)
+        CompositionLocalProvider(LocalPalette provides p, LocalContentColor provides p.ink, LocalTextStyle provides Type.body, LocalFit provides own * wish(size)) { Fitted(content) }
     }
 }
 

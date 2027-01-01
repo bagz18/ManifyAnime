@@ -45,7 +45,10 @@ import com.zax.manifyanime.data.Core
 import com.zax.manifyanime.data.Watch
 import com.zax.manifyanime.data.span
 import com.zax.manifyanime.data.words
+import com.zax.manifyanime.play.LocalTheater
 import com.zax.manifyanime.play.PlayerScreen
+import com.zax.manifyanime.play.Screening
+import com.zax.manifyanime.play.Theater
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -60,6 +63,8 @@ class Nav(start: List<Route>) {
 
     fun open(name: String, arg: String = "", hero: String = "") {
         if (top.name == name && top.arg == arg) return
+        // There is one video at a time, so there is one page for it.
+        if (name == "watch") { stack.removeAll { it.name == "watch" }; if (stack.isEmpty()) stack.add(Route("home")) }
         stack.add(Route(name, arg, next++, hero))
     }
     fun back(): Boolean {
@@ -107,13 +112,16 @@ fun rememberOpen(from: String): (Anime) -> Unit {
 }
 
 /** Starts an episode. Guests are asked before a key is spent. */
-class Gate(private val nav: Nav, private val core: Core) {
+class Gate(private val nav: Nav, private val core: Core, private val theater: Theater) {
     var asking by mutableStateOf<Watch?>(null); private set
     private var then: (Watch) -> Unit = {}
-    fun play(item: Watch) = ask(item) { nav.open("watch", it.toJson().toString()) }
+    fun play(item: Watch) = ask(item) { start(it) }
+    fun start(item: Watch) { theater.show(item); nav.open("watch", item.toJson().toString()) }
     fun ask(item: Watch, go: (Watch) -> Unit) {
+        val running = theater.now?.item
+        if (running != null && running.episode == item.episode && running.party.isEmpty()) { go(running); return }
         val ready = core.resume(item)
-        if (core.session.signed.value || core.store.history.value.any { it.episode == item.episode }) go(ready)
+        if (core.session.signed.value || core.shelf.has(item.episode) || core.store.history.value.any { it.episode == item.episode }) go(ready)
         else { then = go; asking = ready }
     }
     fun answer(yes: Boolean) { val item = asking; asking = null; if (yes && item != null) then(item) }
@@ -129,7 +137,13 @@ private val tabs = listOf(
 @Composable
 fun App(activity: MainActivity) {
     val nav = rememberSaveable(saver = Nav.Saver) { Nav(listOf(Route("home"))) }
-    val gate = remember(nav) { Gate(nav, Manify.core) }
+    val scope = rememberCoroutineScope()
+    val theater = remember { Theater(activity.applicationContext, Manify.core, scope) }
+    DisposableEffect(theater) { onDispose { theater.close() } }
+    // A closed video takes its page with it, so going back does not start it again.
+    LaunchedEffect(theater.now == null) { if (theater.now == null && nav.top.name != "watch") nav.stack.removeAll { it.name == "watch" } }
+    val gate = remember(nav) { Gate(nav, Manify.core, theater) }
+    val keeper = remember { Keeper(Manify.core) }
     val screens = rememberSaveableStateHolder()
     val route = nav.top
     BackHandler(nav.stack.size > 1 || route.name != "home") { nav.back() }
@@ -143,7 +157,7 @@ fun App(activity: MainActivity) {
         // Once the screen has settled, its own poster is the one that may travel back.
         delay(520); if (route.hero.isNotEmpty()) nav.hero = route.hero
     }
-    CompositionLocalProvider(LocalNav provides nav, LocalGate provides gate) {
+    CompositionLocalProvider(LocalNav provides nav, LocalGate provides gate, LocalTheater provides theater, LocalKeeper provides keeper, LocalAlone provides (activity.floating.value || activity.leaving.value)) {
         Box(Modifier.fillMaxSize().background(c.tray)) {
             // Sideways, the camera cut-out and navigation buttons sit beside the content.
             Column(if (route.name == "watch") Modifier.fillMaxSize() else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
@@ -161,9 +175,11 @@ fun App(activity: MainActivity) {
             }
             // Keeps the clock and battery readable while content scrolls beneath them.
             if (route.name != "watch") Box(Modifier.fillMaxWidth().windowInsetsTopHeight(topEdge).background(c.tray))
+            Screening(theater, activity)
             Notices(Modifier.align(Alignment.BottomCenter))
         }
         gate.asking?.let { GuestAsk(it, gate) }
+        KeepDialogs(keeper)
     }
 }
 

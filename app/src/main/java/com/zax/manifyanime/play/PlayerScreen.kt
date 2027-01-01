@@ -53,8 +53,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -74,8 +74,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -93,13 +91,11 @@ private fun pace(v: Float) = (if (v % 1f == 0f) "${v.toInt()}" else "$v".replace
 
 @Composable
 fun PlayerScreen(arg: String, activity: MainActivity) {
-    val core = Manify.core; val nav = LocalNav.current; val gate = LocalGate.current; val scope = rememberCoroutineScope()
+    val nav = LocalNav.current; val gate = LocalGate.current; val theater = LocalTheater.current
     var current by rememberSaveable { mutableStateOf(arg) }
-    val p = remember { Playback(activity.applicationContext, core, scope, Watch.of(JSONObject(current))) }
-    DisposableEffect(p) { onDispose { p.release() } }
+    // What plays in the window grows back into this page. Only a restored page has to start it itself.
+    val p = remember { theater.now ?: theater.show(Watch.of(JSONObject(current))) }
     LaunchedEffect(p.item) { current = p.item.toJson().toString() }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { p.sleep() }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { p.wake() }
 
     val page = load("anime/${p.item.anime}", 300_000, true)
     val detail = page.read { Detail.of(it) }
@@ -107,10 +103,6 @@ fun PlayerScreen(arg: String, activity: MainActivity) {
     val next = detail?.beside(p.item.episode, 1)?.takeIf { !p.inParty }
     val previous = detail?.beside(p.item.episode, -1)?.takeIf { !p.inParty }
     val go: (Watch) -> Unit = { w -> gate.ask(w) { p.open(it) } }
-    LaunchedEffect(p.over) { p.over?.let { core.say(it); nav.back() } }
-
-    val wakes by core.wakes.collectAsState()
-    LaunchedEffect(wakes) { if (p.lost && p.phase is Phase.Failed) p.retry() }
 
     // Full screen follows the button, or the phone being turned.
     val config = LocalConfiguration.current
@@ -147,13 +139,9 @@ fun PlayerScreen(arg: String, activity: MainActivity) {
         bars.isAppearanceLightStatusBars = false
         onDispose {
             bars.isAppearanceLightStatusBars = light; bars.show(WindowInsetsCompat.Type.systemBars())
-            activity.canFloat = false
             activity.window.attributes = activity.window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
         }
     }
-    LaunchedEffect(p.playing) { activity.canFloat = p.playing }
-    val view = LocalView.current
-    DisposableEffect(p.playing) { view.keepScreenOn = p.playing; onDispose { view.keepScreenOn = false } }
 
     var menu by remember { mutableStateOf("") }
     val alone = full || floating
@@ -161,7 +149,7 @@ fun PlayerScreen(arg: String, activity: MainActivity) {
         if (!alone) Spacer(Modifier.fillMaxWidth().background(Color.Black).windowInsetsPadding(topEdge))
         Box(if (alone) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().background(Color.Black).heightIn(max = windowHeight * .6f).wrapContentWidth().aspectRatio(16f / 9f)) {
             Stage(p, activity, full, floating, next, previous, go, { fill(!full) }, { if (full) fill(false) else nav.back() }, { menu = it })
-            if (full) SidePanel(menu, { menu = "" }) { Options(menu, p) { menu = "" } }
+            if (full && !LocalAlone.current) SidePanel(menu, { menu = "" }) { Options(menu, p) { menu = "" } }
         }
         if (!alone) Box(Modifier.weight(1f)) {
             Below(p, detail, next, go) { menu = it }
@@ -284,7 +272,7 @@ private fun Level(h: Hud, modifier: Modifier) {
 
 /** Thin progress line that stays when the controls are hidden. */
 @Composable
-private fun Line(p: Playback, modifier: Modifier) {
+internal fun Line(p: Playback, modifier: Modifier) {
     val sky = c.sky
     Canvas(modifier.fillMaxWidth().height(3.dp)) {
         drawRect(Color.White.copy(.25f)); if (p.duration > 0) drawRect(sky, size = Size(size.width * (p.position.toFloat() / p.duration).coerceIn(0f, 1f), size.height))
@@ -413,8 +401,8 @@ private fun BoxScope.SidePanel(menu: String, close: () -> Unit, content: @Compos
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Sheet(close: () -> Unit, content: @Composable () -> Unit) {
-    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true), shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), containerColor = c.tray, contentColor = c.ink) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = Edge, end = Edge, bottom = 20.dp)) { content() }
+    if (!LocalAlone.current) ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true), shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), containerColor = c.tray, contentColor = c.ink) {
+        Fitted { Column(Modifier.verticalScroll(rememberScrollState()).padding(start = Edge, end = Edge, bottom = 20.dp)) { content() } }
     }
 }
 
@@ -425,9 +413,10 @@ private fun Options(menu: String, p: Playback, close: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
         Text(if (last == "speed") "Kecepatan" else "Kualitas", Modifier.padding(start = 6.dp, bottom = 8.dp).semantics { heading() }, style = Type.head)
         if (last == "speed") speeds.forEach { v -> Option(if (v == 1f) "1x, normal" else pace(v), "", v == p.speed) { p.pace(v); close() } }
-        else p.streams.forEachIndexed { i, s ->
-            val twins = p.streams.count { it.quality == s.quality }; val nth = p.streams.take(i + 1).count { it.quality == s.quality }
-            Option(s.quality, listOf(if (twins > 1) "Sumber $nth" else "", if (s.size > 0) "${s.size} MB" else "").filter { it.isNotEmpty() }.joinToString(", "), i == p.active) { p.choose(i); close() }
+        // One line per quality. Which of its sources plays is the app's business.
+        else qualities(p.streams).forEach { q ->
+            val on = q == p.quality; val s = if (on) p.streams[p.active] else p.streams.first { it.quality == q }
+            Option(q, if (s.size > 0) "${s.size} MB" else "", on) { p.choose(q); close() }
         }
     }
 }
@@ -445,16 +434,26 @@ private fun Option(text: String, note: String, on: Boolean, pick: () -> Unit) {
 
 @Composable
 private fun Below(p: Playback, detail: Detail?, next: Watch?, go: (Watch) -> Unit, open: (String) -> Unit) {
-    val core = Manify.core; val nav = LocalNav.current; val context = LocalContext.current
-    val signed by core.session.signed.collectAsState(); val auto by core.store.autoplay.collectAsState()
+    val core = Manify.core; val nav = LocalNav.current; val context = LocalContext.current; val theater = LocalTheater.current
+    val signed by core.session.signed.collectAsState()
     val saved by core.store.saved.collectAsState(); val watched by core.store.watched.collectAsState()
     val item = p.item; val kept = saved.any { it.id == item.anime }
     val talk = rememberTalk("anime/${item.anime}/comments", item.number)
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
         item("title") {
-            Column(Modifier.padding(top = 18.dp, bottom = 14.dp)) {
-                Text("Episode ${number(item.number)}", Modifier.semantics { heading() }, style = Type.title.copy(fontSize = 36.sp))
-                Text(item.title, Modifier.press("Buka halaman anime") { if (nav.stack.any { it.name == "anime" && it.arg == "${item.anime}" }) nav.back() else nav.open("anime", "${item.anime}") }.padding(vertical = 8.dp), color = c.mute, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val hue = hue(item.poster, item.title)
+            Tile(
+                Modifier.padding(top = Edge, bottom = Gap).fillMaxWidth().height(136.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)), hue.slab, Color.White, "Buka halaman anime",
+                { if (nav.stack.any { it.name == "anime" && it.arg == "${item.anime}" }) nav.back() else nav.open("anime", "${item.anime}") },
+            ) {
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    Poster(item.poster, item.title, Modifier.cover(.7f))
+                    Column(Modifier.weight(1f).padding(start = 16.dp, end = 8.dp), Arrangement.spacedBy(8.dp)) {
+                        OneLine("Episode ${number(item.number)}", Modifier.semantics { heading() }, Type.title.copy(fontSize = 34.sp), Color.White)
+                        Text(item.title, style = Type.strong, color = hue.tint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Glyph(Icons.Forward, 18.dp, Modifier.padding(end = 16.dp).requiredSize(18.dp), hue.tint)
+                }
             }
         }
         item("tray") {
@@ -482,12 +481,12 @@ private fun Below(p: Playback, detail: Detail?, next: Watch?, go: (Watch) -> Uni
                         }
                     }
                 }) { Corner(if (p.inParty) Icons.Share else Icons.People, if (p.inParty) "Bagikan ${item.party}" else "Ajak nonton bareng") }
-                Toggle(auto, if (auto) "Otomatis" else "Manual", Icons.Loop, "Putar episode berikutnya otomatis") { core.store.setAutoplay(!auto); core.say(if (!auto) "Episode berikutnya diputar otomatis" else "Episode berikutnya menunggu kamu") }
+                KeepTile(item, p.streams)
                 Toggle(kept, if (kept) "Disimpan" else "Simpan", if (kept) Icons.ShelfFull else Icons.Shelf, "Simpan ke koleksi") { core.store.toggleSaved(Anime(item.anime, item.title, item.poster)) }
             }
         }
         if (p.inParty) item("room") {
-            Quiet(if (item.host) "Tutup ruang" else "Tinggalkan ruang", Modifier.fillMaxWidth().padding(top = Gap), Icons.Exit) { val host = item.host; p.part(); if (!host) nav.back() }
+            Quiet(if (item.host) "Tutup ruang" else "Tinggalkan ruang", Modifier.fillMaxWidth().padding(top = Gap), Icons.Exit) { val host = item.host; p.part(); if (!host) { nav.back(); theater.close() } }
         }
         val list = detail?.episodes.orEmpty()
         if (list.size > 1 && !p.inParty) item("strip") {

@@ -25,6 +25,7 @@ class Core(app: Context, transport: Transport? = null) {
     val session = Session(app)
     val store = Store(app)
     val net: Transport = transport ?: Http(session)
+    val shelf = Shelf(app)
     val notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val me = MutableStateFlow<JSONObject?>(null)
     /** Counts returns to the foreground, so visible screens can refresh what went stale. */

@@ -42,7 +42,7 @@ import java.time.format.DateTimeFormatter
 fun ProfileScreen() {
     val core = Manify.core; val nav = LocalNav.current; val context = LocalContext.current
     val signed by core.session.signed.collectAsState()
-    val theme by core.store.theme.collectAsState(); val auto by core.store.autoplay.collectAsState(); val motion by core.store.motion.collectAsState()
+    val theme by core.store.theme.collectAsState(); val auto by core.store.autoplay.collectAsState(); val motion by core.store.motion.collectAsState(); val size by core.store.size.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(topEdge).padding(start = Edge, end = Edge, top = 16.dp, bottom = 24.dp)) {
         Text("Profil", Modifier.padding(bottom = 16.dp).semantics { heading() }, style = Type.title)
         if (signed) Member() else Visitor()
@@ -55,7 +55,9 @@ fun ProfileScreen() {
         }
         Section("Tampilan")
         Choices(listOf("system" to "Sistem", "light" to "Terang", "dark" to "Gelap"), theme) { core.store.setTheme(it) }
-        Setting("Latar komentar bergerak", "Banner anggota Plus di komentar", motion, Modifier.padding(top = Gap)) { core.store.setMotion(!motion) }
+        Text("Ukuran tampilan", Modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp), style = Type.small, color = c.mute)
+        Choices(listOf("small" to "Kecil", "" to "Pas", "large" to "Besar"), size) { core.store.setSize(it) }
+        Setting("Gambar bergerak", "Banner dan avatar anggota Plus", motion, Modifier.padding(top = Gap)) { core.store.setMotion(!motion) }
         Section("Pemutaran")
         Setting("Lanjut otomatis", "Langsung putar episode berikutnya", auto) { core.store.setAutoplay(!auto) }
         Section("Penyimpanan")
@@ -122,7 +124,7 @@ private fun Member() {
         }
         Tile(label = "Edit profil", onClick = { nav.open("edit") }) {
             Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Avatar(imageUrl(u.str("avatar_url")), u.str("name").ifEmpty { u.str("username") }, 48.dp)
+                Avatar(imageUrl(u.str("avatar_url")), u.str("name").ifEmpty { u.str("username") }, 48.dp, plus = u.flag("is_premium"))
                 Column(Modifier.weight(1f), Arrangement.spacedBy(5.dp)) {
                     Text(u.str("name").ifEmpty { u.str("username") }, style = Type.item, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("@${u.str("username")}", style = Type.small, color = c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -189,7 +191,7 @@ fun EditScreen() {
         var birthday by rememberSaveable { mutableStateOf(u.str("birthday").take(10)) }
         var busy by remember { mutableStateOf(false) }
         Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            Avatar(imageUrl(u.str("avatar_url")), name.ifEmpty { handle }, 76.dp)
+            Avatar(imageUrl(u.str("avatar_url")), name.ifEmpty { handle }, 76.dp, plus = u.flag("is_premium"))
             Column { Text(u.str("email"), style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis); Note("Email dari Google, tidak bisa diubah") }
         }
         Label("Nama tampilan"); Field(name, { name = it.take(64) }, "Nama tampilan", Modifier.fillMaxWidth(), caps = KeyboardCapitalization.Words)
