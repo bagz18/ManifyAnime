@@ -41,7 +41,7 @@ import com.zax.manifyanime.MainActivity
 import com.zax.manifyanime.Manify
 import com.zax.manifyanime.data.Core
 import com.zax.manifyanime.data.Watch
-import com.zax.manifyanime.data.number
+import com.zax.manifyanime.ui.number
 import com.zax.manifyanime.ui.Edge
 import com.zax.manifyanime.ui.IconAction
 import com.zax.manifyanime.ui.Icons

@@ -47,7 +47,7 @@ class JourneyTest {
     private val frieren = "Sousou no Frieren"
 
     @Before fun reset() {
-        listOf("manify-native", "manify-session").forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
+        listOf("manify-native", "manify-session", "manify-downloads").forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
         shell("settings put system screen_off_timeout 1800000")
         shell("settings put secure immersive_mode_confirmations confirmed") // Android's one-time full screen hint
         // A playing video never goes idle, so waiting for that would only cost time.
@@ -95,6 +95,42 @@ class JourneyTest {
     }
     private fun tab(name: String) { touch { phone.findObject(By.desc(name)) ?: seek(By.text(name), 15_000) ?: lost("no tab: $name") }; pause(500) }
     private fun back() { phone.pressBack(); pause(700) }
+    /** Leaves the player for good, window included. */
+    private fun leave() { back(); press("Tutup video"); pause(300) }
+    /** The nearest thing with these words below a given line, for lists where every entry has the same buttons. */
+    private fun under(line: String, text: String): UiObject2 {
+        val top = see(line).visibleBounds.centerY()
+        return phone.findObjects(By.text(text)).filter { it.visibleBounds.centerY() > top }.minByOrNull { it.visibleBounds.centerY() } ?: lost("no $text under $line")
+    }
+    /** The nearest control with this label above a given line. */
+    private fun over(line: String, name: String): UiObject2 {
+        val top = see(line).visibleBounds.centerY()
+        return phone.findObjects(By.desc(name)).filter { it.visibleBounds.centerY() < top }.maxByOrNull { it.visibleBounds.centerY() } ?: lost("no $name over $line")
+    }
+    private fun touch(action: Int, down: Long, x: Int, y: Int) {
+        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x.toFloat(), y.toFloat(), 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+        tools.uiAutomation.injectInputEvent(event, true); event.recycle()
+    }
+    /** Holds a finger on something, slides it to a feeling that appears, and lets go there. */
+    private fun holdTo(from: Rect, feeling: String, picture: String) {
+        val down = SystemClock.uptimeMillis(); val x = from.centerX(); val y = from.centerY()
+        touch(MotionEvent.ACTION_DOWN, down, x, y); pause(1000)
+        val goal = label(feeling).visibleBounds
+        for (i in 1..8) { touch(MotionEvent.ACTION_MOVE, down, x + (goal.centerX() - x) * i / 8, y + (goal.centerY() - y) * i / 8); pause(25) }
+        pause(500); shot(picture, 0); touch(MotionEvent.ACTION_UP, down, goal.centerX(), goal.centerY()); pause(700)
+    }
+    /** Whether anything inside this part of the screen changes within a few moments. */
+    private fun stirs(box: Rect): Boolean {
+        fun look(): IntArray {
+            val p = tools.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+            val l = box.left.coerceIn(0, p.width - 2); val t = box.top.coerceIn(0, p.height - 2); val w = box.width().coerceIn(1, p.width - l); val h = box.height().coerceIn(1, p.height - t)
+            return IntArray(w * h).also { p.getPixels(it, 0, w, l, t, w, h) }
+        }
+        val first = look()
+        return (1..8).any { pause(300); val next = look(); first.indices.count { first[it] != next[it] } > first.size / 25 }
+    }
+    /** The middle of the picture beside a name. */
+    private fun face(name: String): Rect { val n = see(name).visibleBounds; val side = phone.displayWidth / 22; val x = n.left - phone.displayWidth / 14; val y = n.bottom; return Rect(x - side / 2, y - side / 2, x + side / 2, y + side / 2) }
     private fun swipe(share: Double, steps: Int = 80) { val x = phone.displayWidth / 2; val y = (phone.displayHeight * if (share > 0) .74 else .34).toInt(); phone.swipe(x, y, x, (y - phone.displayHeight * share).toInt(), steps); pause(550) }
     /** Slowly down the page, then back up, so nothing is flung past. */
     private fun scrollTo(text: String) { for (share in List(18) { .36 } + List(18) { -.36 }) { if (phone.hasObject(By.textContains(text))) return; swipe(share, 150) }; see(text, 1000) }
@@ -233,9 +269,9 @@ class JourneyTest {
         // Twice on the right goes forward, twice on the left goes back
         val before = time(); val r = label("Video").visibleBounds
         twice(r.left + r.width() * 22 / 25, r.top + r.height() / 3); pause(120); shot("33b-double-tap", 0); pause(900); val after = time(); assertTrue("double tap moves forward: $before then $after", after >= before + 9)
-        back(); see("Lanjut episode 1")
+        leave(); see("Lanjut episode 1")
         // An episode opened before never asks again, even when no trace of it is left on the phone
-        tools.runOnMainSync { Manify.core.store.keep(emptyList()) }; see("Mulai episode 1"); tap("Mulai episode 1"); playing(); back()
+        tools.runOnMainSync { Manify.core.store.keep(emptyList()) }; see("Mulai episode 1"); tap("Mulai episode 1"); playing(); leave()
         fake.keys = 0; swipe(.5); press("Episode 3"); see("terisi lagi dalam 1 jam 30 menit"); shot("33c-no-keys"); tap("Batal"); back(); see("Nonton bareng")
         swipe(.6); shot("34-dark-home-new", 2000); scrollTo("Obrolan dan peringkat"); swipe(.35); shot("35-dark-home-people", 2000)
         tab("Jadwal"); see("Hari ini"); shot("36-dark-schedule", 2000)
@@ -272,6 +308,71 @@ class JourneyTest {
         fake.host("ended"); see("Ruang sudah ditutup"); see("Ruang aktif")
     }
 
+    /** Comments and chat: answers, feelings, taking down and reporting. */
+    @Test fun talk() {
+        assumeTrue(part == "talk" || part.isEmpty())
+        start(signed = true, theme = "light")
+        fun sent(path: String) = fake.posted.lastOrNull { it.first == path }?.second ?: lost("nothing was sent to $path")
+        tap("Lanjut episode 12"); playing(); scrollTo("Animasinya makin rapi"); swipe(.2); shot("70-comments", 2200)
+        assertTrue("the picture of a Plus member moves", stirs(face("Sekar")))
+        scrollTo("Lihat 2 balasan lainnya"); tap("Lihat 2 balasan lainnya"); see("Studio yang sama"); see("@sekar"); see("sutradaranya"); shot("71-thread", 900)
+
+        scrollTo("Lagu penutupnya"); swipe(.18); assertFalse("the same picture stays still for anyone else", stirs(face("Arga")))
+        under("Lagu penutupnya", "Suka").click(); pause(700); assertEquals("👍", sent("anime/1971/comments/3/react").getString("emoji"))
+        holdTo(under("Lagu penutupnya", "Suka").visibleBounds, "Ngakak", "72-feelings"); assertEquals("😂", sent("anime/1971/comments/3/react").getString("emoji"))
+        under("Lagu penutupnya", "Ngakak"); shot("73-felt", 500)
+
+        under("Lagu penutupnya", "Balas").click(); label("Batal membalas"); pause(900); shell("input text Sepakat"); pause(700); shot("74-answering", 300)
+        phone.findObjects(By.desc("Kirim")).maxBy { it.visibleBounds.centerY() }.click(); see("Sepakat"); assertEquals(3, sent("anime/1971/comments").getInt("parent_id"))
+        if ("mInputShown=true" in shell("dumpsys input_method")) back()
+        over("Sepakat", "Pilihan untuk komentar Raka").click(); tap("Hapus komentar"); shot("75-remove", 500); tap("Hapus")
+        assertTrue("it is gone", phone.wait(Until.gone(By.textContains("Sepakat")), 8000)); assertEquals(1, fake.removed.size)
+
+        over("Lagu penutupnya", "Pilihan untuk komentar Arga").click(); shot("76-options", 500); tap("Laporkan"); tap("Spam atau promosi"); shot("77-report", 500); tap("Kirim laporan"); see("Laporan terkirim")
+        assertEquals("Spam atau promosi", sent("anime/1971/comments/3/report").getString("reason"))
+
+        leave(); tab("Profil"); tap("Obrolan"); see("camilan"); shot("78-chat", 3000); see("Membagikan giveaway Plus"); assertFalse("no code is read out", phone.hasObject(By.textContains("STICKER")))
+        see("Siapa yang mau nobar").longClick(); shot("79-chat-options", 600); press("Cinta"); pause(900); assertEquals("❤️", sent("chat/messages/1/react").getString("emoji"))
+        see("kirim kodenya").longClick(); tap("Balas"); see("Membalas Sekar"); pause(700); shell("input text Oke"); pause(500); shot("79b-chat-answer", 300); press("Kirim"); pause(900)
+        assertEquals(2, sent("chat/messages").getInt("reply_to_id"))
+        if ("mInputShown=true" in shell("dumpsys input_method")) back()
+        phone.findObjects(By.textContains("bawa camilan")).maxBy { it.visibleBounds.centerY() }.longClick(); tap("Hapus pesan"); tap("Hapus"); pause(900); assertTrue("chat/messages/3" in fake.removed)
+    }
+
+    /** The video comes along: in a window on other pages, and floating outside the app, always as a picture and nothing else. Then it is kept on the phone. */
+    @Test fun window() {
+        assumeTrue(part == "window" || part.isEmpty())
+        start(signed = true, theme = "light")
+        fun frame(): Rect = (phone.wait(Until.findObject(By.descStartsWith("Video $frieren")), 8000) ?: lost("no window")).visibleBounds
+        fun texts(n: AccessibilityNodeInfo?): List<String> = if (n == null) emptyList() else listOfNotNull(n.text?.toString()) + (0 until n.childCount).flatMap { texts(n.getChild(it)) }
+        fun outside(what: String, picture: String) {
+            phone.pressHome(); pause(3000)
+            val w = tools.uiAutomation.windows.firstOrNull { it.isInPictureInPictureMode } ?: lost("$what: nothing floats")
+            val box = Rect().also(w::getBoundsInScreen); shot(picture, 200)
+            assertTrue("$what: the picture runs", stirs(box))
+            val words = texts(w.root); assertTrue("$what: only the picture comes along, not $words", words.isEmpty())
+            shell("am start -n com.zax.manifyanime/.MainActivity"); pause(2600)
+        }
+        tap("Lanjut episode 12"); playing(); shot("60-player-poster", 1500)
+        back(); shot("61-window-home", 1200); assertTrue("it plays on at home", stirs(frame()))
+        tab("Jadwal"); see("Hari ini"); val box = frame(); assertTrue("and on the next page", stirs(box)); shot("62-window-schedule", 300)
+        phone.drag(box.centerX(), box.centerY(), phone.displayWidth / 4, phone.displayHeight / 4, 40); pause(1200); assertTrue("it can be moved", frame().centerY() < box.centerY() - box.height()); shot("63-window-moved", 200)
+        phone.findObject(By.descStartsWith("Video $frieren")).click(); playing(); see("Berikutnya")
+        outside("from its page", "64-float-page"); playing()
+
+        use("Kualitas"); see("360p"); assertEquals("each quality once", 1, phone.findObjects(By.text("360p")).size); shot("65-qualities", 500)
+        outside("with the list open", "66-float-list"); see("360p"); back(); playing()
+        use("Layar penuh"); pause(1800); use("Kualitas"); see("360p"); outside("with the side panel open", "67-float-panel"); back(); back(); pause(1500); playing()
+        back(); frame(); outside("from another page", "68-float-home"); frame(); press("Tutup video"); assertTrue("closed", phone.wait(Until.gone(By.desc("Tutup video")), 4000))
+
+        tap("Lanjut episode 12"); playing(); tap("Unduh"); see("Unduh episode 12"); assertEquals(1, phone.findObjects(By.text("360p")).size); shot("69-download", 700); tap("360p"); see("Mengunduh episode 12")
+        phone.wait(Until.findObject(By.text("Terunduh")), 150_000) ?: lost("the download never finished"); shot("69b-kept", 500)
+        val files = shell("find /sdcard/Download/ManifyAnime -type f"); assertTrue("saved as asked: $files", "Download/ManifyAnime/$frieren/Episode 12 ¤ Manify Anime.mp4" in files)
+        fake.offline = true; val asked = fake.posted.count { it.first == "streams" }
+        leave(); tab("Koleksi"); tap("Unduhan 1"); see("Episode 12, "); shot("69c-collection", 900); tap(frieren); playing(); assertEquals("nothing was asked of the server", asked, fake.posted.count { it.first == "streams" })
+        leave(); press("Hapus unduhan $frieren episode 12"); tap("Hapus"); see("Belum ada unduhan"); pause(1500); assertFalse("the file is gone too", "Episode 12" in shell("find /sdcard/Download/ManifyAnime -type f"))
+    }
+
     /** No connection at first start: the app says so, and fills itself in once there is one. */
     @Test fun offline() {
         assumeTrue(part == "party" || part.isEmpty())
@@ -289,7 +390,7 @@ class JourneyTest {
         assumeTrue(part == "sizes" || part.isEmpty())
         fun stops(tag: String) {
             shot("$tag-1home", 2500); swipe(.6); swipe(.4); shot("$tag-2home", 1800); tab("Jadwal"); shot("$tag-3schedule", 1500)
-            tab("Beranda"); repeat(5) { swipe(-.5) }; tap("Lanjut episode 12"); playing(); shot("$tag-5player", 1000); back()
+            tab("Beranda"); repeat(5) { swipe(-.5) }; tap("Lanjut episode 12"); playing(); shot("$tag-5player", 1000); back(); shot("$tag-7window", 900); press("Tutup video")
             tab("Koleksi"); tap(frieren); see("skor"); shot("$tag-4detail", 1800); tab("Profil"); shot("$tag-6profile", 1200); tab("Beranda")
         }
         try {

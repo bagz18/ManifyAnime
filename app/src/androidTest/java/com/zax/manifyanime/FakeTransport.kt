@@ -32,6 +32,7 @@ class FakeTransport(private val context: Context) : Transport {
     private fun message(id: Int, who: Int, text: String, at: String, reply: String? = null) = json(
         "id" to id, "user_id" to who, "username" to people[who - 1].lowercase(), "display_name" to people[who - 1], "text" to text, "created_at" to at,
         "reply_to_text" to reply, "reply_to_username" to reply?.let { "Dimas" }, "is_system" to 0, "level" to 10 + who,
+        "reactions" to if (id == 1) json("😂" to 3, "🔥" to 1) else JSONObject(), "my_reactions" to JSONArray(),
     )
 
     private fun detail(id: Int): JSONObject {
@@ -56,8 +57,11 @@ class FakeTransport(private val context: Context) : Transport {
         wire(120)
         if (offline) throw java.io.IOException("no network")
         val path = route.substringBefore('?')
+        if (method == "DELETE") { removed += path; comments.removeAll { path == "anime/1971/comments/${it.getInt("id")}" }; return ok() }
         if (body != null) posted += path to JSONObject(body.toString())
         return when {
+            path.endsWith("/react") && body != null -> body.getString("emoji").let { e -> ok("reactions" to json(e to 1, "🔥" to 2), "my_reactions" to JSONArray(listOf(e))) }
+            path.endsWith("/comments") && body != null -> comment(90 + posted.size, 5, body.getString("content"), "2027-01-01 08:00:00", body.optInt("parent_id")).also { comments.add(0, it) }.let { ok("data" to it) }
             path == "home" || path == "schedule" || path == "genres" -> asset(path)
             path == "catalog" -> {
                 val q = Regex("[?&]q=([^&]*)").find(route)?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it, "UTF-8") }.orEmpty()
@@ -65,17 +69,13 @@ class FakeTransport(private val context: Context) : Transport {
                 val rows = (asset("catalog").rows() + home.rows("spotlight") + home.rows("completed_anime")).distinctBy { it.getInt("id") }.filter { it.getString("title").contains(q, true) }
                 ok("data" to JSONArray(rows), "pagination" to json("current_page" to 1, "total_pages" to 1, "total_items" to rows.size))
             }
-            path.endsWith("/comments") && body == null -> ok("data" to list(
-                json("id" to 1, "display_name" to "Sekar", "content" to "Animasinya makin rapi di episode ini.", "likes" to 12, "liked_by_me" to true, "created_at" to "2026-12-31 08:10:00",
-                    "is_premium" to true, "comment_bg" to MOVING, "comment_bg_pos" to "50% 40%"),
-                // Someone whose Plus has ended: the banner is still on file but must not be shown.
-                json("id" to 3, "display_name" to "Arga", "content" to "Lagu penutupnya pas banget.", "likes" to 3, "created_at" to "2026-12-31 07:00:00", "is_premium" to false, "comment_bg" to MOVING),
-                json("id" to 2, "display_name" to "Dimas", "content" to "Ternyata dia selamat.", "is_spoiler" to true, "likes" to 0, "created_at" to "2026-12-31 05:00:00"),
-            ))
+            path.endsWith("/comments") -> ok("data" to JSONArray(comments.map { JSONObject(it.toString()) }))
             path.startsWith("anime/") && body == null -> detail(path.removePrefix("anime/").toInt())
             path == "chat/messages" && body == null -> json("success" to true, "online_count" to 3, "messages" to list(
                 message(1, 3, "Siapa yang mau nobar One Piece malam ini?", "2026-12-31 09:01:00"), message(2, 2, "Aku ikut, kirim kodenya ya", "2026-12-31 09:03:00"),
                 message(3, 5, "Gas, aku bawa camilan", "2026-12-31 09:04:00", "Siapa yang mau nobar One Piece malam ini?"), message(4, 4, "Episode terbaru Frieren bikin diam sebentar", "2026-12-31 10:20:00"), message(5, 4, "Musiknya juga juara", "2026-12-31 10:21:00").put("is_premium", true).put("comment_bg", MOVING),
+                // A real sticker, and codes that must never be read out as they are
+                message(6, 1, "[STICKER_U:fab894831404f63a8d2952c2494edbbf8318dea434ad9d0483fbe5400f065b09]", "2026-12-31 10:30:00"), message(7, 1, "[GIVEAWAY_KP:7]", "2026-12-31 10:31:00").put("is_system", 1),
             ))
             path == "leaderboard" -> ok("data" to JSONArray().apply { people.forEachIndexed { i, n -> put(json("rank" to i + 1, "user_id" to i + 1, "username" to n, "level" to 31 - i * 4, "score_label" to if ("donor" in route) "${9 - i}x Plus" else "Level ${31 - i * 4}")) } })
             path == "watch-parties" && body == null -> ok("data" to list(json("party_code" to "KP-7XK2QD", "host_name" to "Dimas", "anime_id" to 824, "anime_title" to "One Piece", "poster_url" to "https://api-anime.zax.biz.id/keiplay/v1/storage/posters/one-piece-OreGjicNb0Fh.webp", "episode_id" to 8_240_005, "episode_number" to 5)))
@@ -89,16 +89,37 @@ class FakeTransport(private val context: Context) : Transport {
         }
     }
 
+    /** In the shape the server has used since comments learned feelings. */
+    private fun comment(id: Int, who: Int, text: String, at: String, parent: Int = 0, vararg more: Pair<String, Any?>) = json(
+        "id" to id, "user_id" to who, "user_name" to people[who - 1].lowercase(), "username" to people[who - 1].lowercase(), "display_name" to people[who - 1], "role" to "user", "episode_number" to 12,
+        "parent_id" to if (parent > 0) parent else JSONObject.NULL, "parent_username" to if (parent > 0) "sekar" else JSONObject.NULL, "content" to text, "text" to text, "created_at" to at,
+        "likes" to 0, "liked_by_me" to false, "reactions" to JSONObject(), "my_reactions" to JSONArray(), *more,
+    )
+    val removed = mutableListOf<String>()
+    private val comments = mutableListOf(
+        comment(1, 2, "Animasinya makin rapi di episode ini.", "2026-12-31 08:10:00", 0, "is_premium" to true, "comment_bg" to MOVING, "comment_bg_pos" to "50% 40%", "avatar_url" to MOVING,
+            "likes" to 12, "reactions" to json("👍" to 7, "❤️" to 4, "😂" to 1)),
+        // Someone whose Plus has ended: banner and moving picture are still on file but must stay still or hidden.
+        comment(3, 1, "Lagu penutupnya pas banget.", "2026-12-31 07:00:00", 0, "is_premium" to false, "comment_bg" to MOVING, "avatar_url" to MOVING, "likes" to 3, "reactions" to json("🔥" to 2, "👍" to 1)),
+        comment(4, 3, "Setuju, latarnya juga detail banget.", "2026-12-31 08:20:00", 1), comment(5, 5, "Studio yang sama dengan musim lalu?", "2026-12-31 08:25:00", 4),
+        comment(6, 4, "Iya, sutradaranya juga sama.", "2026-12-31 08:30:00", 1),
+        comment(2, 3, "Ternyata dia selamat.", "2026-12-31 05:00:00", 0, "is_spoiler" to true),
+    )
+
     companion object { const val MOVING = "https://www.gstatic.com/webp/animated/1.webp" }
 
     override suspend fun streams(anime: Int, episode: Int): List<Stream> {
         wire(160)
+        if (offline) throw java.io.IOException("no network")
         opened += "$anime:$episode"
         posted += "streams" to json("anime_id" to anime, "episode_id" to episode)
         val video = "https://storage.googleapis.com/exoplayer-test-media-0/BigBuckBunny_320x180.mp4"
         // The watch party episode is a segmented stream, so both kinds of source are played.
         if (episode == 8_240_005) return listOf(Stream("https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8", "Otomatis", "hls", emptyMap()))
         // The first address is dead on purpose: playback must move on by itself.
-        return listOf(Stream("https://storage.googleapis.com/exoplayer-test-media-0/missing.mp4", "1080p", "mp4", emptyMap()), Stream(video, "720p", "mp4", mapOf("Referer" to "https://example.com/")), Stream("$video?b", "360p", "mp4", emptyMap()))
+        return listOf(
+            Stream("https://storage.googleapis.com/exoplayer-test-media-0/missing.mp4", "1080p", "mp4", emptyMap()), Stream(video, "720p", "mp4", mapOf("Referer" to "https://example.com/"), 62),
+            Stream("$video?c", "720p", "mp4", emptyMap(), 62), Stream("$video?b", "360p", "mp4", emptyMap(), 62), Stream("$video?d", "360p", "mp4", emptyMap(), 62),
+        )
     }
 }

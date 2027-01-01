@@ -64,6 +64,10 @@ jobs:
           - { part: guest, api: 34, device: pixel_6 }
           - { part: party, api: 33, device: pixel_6 }
           - { part: sizes, api: 30, device: pixel_4 }
+          - { part: talk, api: 35, device: pixel_6 }
+          - { part: window, api: 36, device: pixel_6 }
+          # Floating and saving work differently before Android 10 and 12
+          - { part: window, api: 28, device: pixel_4, tag: -old }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -85,7 +89,7 @@ jobs:
           script: ./scripts/screens.sh ${{ matrix.part }}
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: "screens-${{ matrix.part }}", path: out }
+        with: { name: "screens-${{ matrix.part }}${{ matrix.tag }}", path: out }
   # The shrunk release build against the real server
   smoke:
     needs: release

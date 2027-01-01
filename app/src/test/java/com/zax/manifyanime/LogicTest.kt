@@ -5,6 +5,8 @@ import com.zax.manifyanime.play.mimeOf
 import com.zax.manifyanime.ui.COLUMNS
 import com.zax.manifyanime.ui.Swatch
 import com.zax.manifyanime.ui.Trays
+import com.zax.manifyanime.ui.fit
+import com.zax.manifyanime.ui.wish
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -82,6 +84,77 @@ class LogicTest {
         assertEquals(BASE + "storage/posters/x.webp", imageUrl("/storage/posters/x.webp"))
         assertEquals("$HOST/img/x.webp", imageUrl("/img/x.webp"))
         assertEquals("", imageUrl("http://a.test/x.jpg")); assertEquals("", imageUrl("//a.test/x.jpg")); assertEquals("", imageUrl(""))
+    }
+
+    @Test fun commentsAndChatLinesReadAlike() {
+        val m = Remark.of(JSONObject("""{"id":7,"user_id":3,"user_name":"dimas","display_name":"Dimas A","content":"Halo","created_at":"2026-12-30 16:43:31","role":"admin","is_premium":1,
+            "parent_id":4,"parent_username":"sekar","likes":3,"liked_by_me":true,"reactions":{"👍":2,"\u2764":1,"😭":0},"my_reactions":["\u2764"]}"""))
+        assertEquals(listOf("Dimas A", "Halo", 1798649011000, 4L, "sekar"), listOf(m.name, m.text, m.at, m.parent, m.parentName))
+        assertTrue(m.plus && m.staff && m.rich); assertEquals(mapOf("👍" to 2, "❤️" to 1), m.tally); assertEquals(setOf("❤️"), m.mine); assertEquals(3, m.count); assertEquals(listOf("👍", "❤️"), m.favourites)
+        // A server that only knows likes, and a chat line that answers another
+        val old = Remark.of(JSONObject("""{"id":1,"username":"raka","text":"x","likes":5,"liked_by_me":true}""")); assertFalse(old.rich); assertEquals(mapOf(LIKE to 5), old.tally); assertEquals(setOf(LIKE), old.mine)
+        val line = Remark.of(JSONObject("""{"id":9,"text":"y","reply_to_id":8,"reply_to_username":"nara","reply_to_text":"apa","reactions":[],"parent_id":null}""")); assertEquals(8L, line.parent); assertEquals("apa", line.quote); assertTrue(line.rich); assertEquals("Anggota", line.name)
+    }
+
+    @Test fun everyoneHasOneFeelingAboutAComment() {
+        val m = Remark(1, 2, "A", tally = mapOf("👍" to 2), rich = true)
+        val loved = m.feel("❤️"); assertEquals(mapOf("👍" to 2, "❤️" to 1), loved.tally); assertEquals(setOf("❤️"), loved.mine)
+        val amused = loved.feel("😂"); assertEquals(mapOf("👍" to 2, "😂" to 1), amused.tally); assertEquals(setOf("😂"), amused.mine)
+        assertEquals(m.tally, amused.feel("😂").tally); assertTrue(amused.feel("😂").mine.isEmpty())
+        // The chat keeps each feeling apart
+        val both = m.toggle("🔥").toggle("👍"); assertEquals(mapOf("👍" to 3, "🔥" to 1), both.tally); assertEquals(setOf("🔥", "👍"), both.mine); assertEquals(m.tally, both.toggle("🔥").toggle("👍").tally)
+        assertEquals(mapOf("😱" to 4), m.counted(JSONObject("""{"reactions":{"😱":4},"my_reactions":["😱"]}""")).tally); assertEquals(m, m.counted(JSONObject("{}")))
+    }
+
+    @Test fun answersGatherUnderTheirComment() {
+        fun say(id: Long, parent: Long = 0) = Remark(id, 1, "A", at = id * 1000, parent = parent)
+        // Newest first, as the server sends them: 5 answers 3, which answers 1; the parent of 8 is gone
+        val all = listOf(say(8, 77), say(6, 1), say(5, 3), say(4), say(3, 1), say(1))
+        assertEquals(listOf(8L to emptyList(), 4L to emptyList(), 1L to listOf(3L, 5L, 6L)), threads(all).map { (top, answers) -> top.id to answers.map { it.id } })
+        assertEquals(2, threads(listOf(say(1, 2), say(2, 1))).sumOf { 1 + it.second.size }) // a loop loses nobody
+        assertTrue(threads(emptyList()).isEmpty())
+    }
+
+    @Test fun chatCodesBecomeSomethingToLookAt() {
+        val hash = "ab".repeat(32)
+        assertEquals(Said.Sticker(BASE + "storage/stickers/$hash.webp"), said("[STICKER_U:$hash]")); assertEquals("Stiker", brief("[STICKER_U:$hash]"))
+        assertEquals(Said.Cheer("🔥", "GAS MARATON"), said("[STICKER:gas|🔥|GAS MARATON]")); assertEquals("🔥 GAS MARATON", brief("[STICKER:gas|🔥|GAS MARATON]"))
+        assertEquals("Membagikan giveaway Plus", brief("[GIVEAWAY_KP:7]")); assertEquals(Said.Words("Ayo kumpul"), said("[CLAN_BC:2] Ayo kumpul"))
+        assertEquals(Said.Words("[STICKER_U:bukan]"), said("[STICKER_U:bukan]")); assertEquals("a b", brief("a\n ||b||"))
+    }
+
+    @Test fun onlyOwnersAndStaffMayRemove() {
+        val m = Remark(1, 5, "A")
+        assertTrue(Me(5).mayRemove(m)); assertTrue(Me(9, "Admin").mayRemove(m)); assertFalse(Me(9, "user").mayRemove(m)); assertFalse(Me().mayRemove(m.copy(by = -1)))
+    }
+
+    @Test fun picturesOfMembersMoveOnlyOnRequest() {
+        val google = "https://lh3.googleusercontent.com/a/ABC-d_1=s384-c"
+        assertEquals("https://lh3.googleusercontent.com/a/ABC-d_1=s160-c-rwa", avatarUrl(google, "rwa")); assertEquals("https://lh3.googleusercontent.com/a/ABC-d_1=s256-c-k", avatarUrl(google, "k", 256))
+        assertEquals(BASE + "storage/a.webp", avatarUrl("/storage/a.webp", "rwa")); assertEquals("https://a.test/x=s384-c", avatarUrl("https://a.test/x=s384-c", "k")); assertEquals("", avatarUrl("", "k"))
+    }
+
+    private fun source(quality: String, host: String = "a.test", format: String = "mp4") = Stream("https://$host/$quality", quality, format, emptyMap())
+
+    @Test fun oneEntryPerQualityAndTheNearestSource() {
+        val all = listOf(source("1080p"), source("720p"), source("720p", "b.test"), source("480p"), source("480p", "b.test"), source("360p"))
+        assertEquals(listOf("1080p", "720p", "480p", "360p"), qualities(all)); assertEquals(listOf("720p", "Otomatis"), qualities(listOf(source("Otomatis"), source("720p"))))
+        assertEquals(1, pick(all, 720)); assertEquals("the same quality elsewhere first", 2, pick(all, 720, dead = setOf(1)))
+        assertEquals("then the nearest lower one", 3, pick(all, 720, dead = setOf(1, 2))); assertEquals("then a higher one", 0, pick(all, 720, dead = setOf(1, 2, 3, 4, 5)))
+        assertEquals("a host in trouble waits", 2, pick(all, 720, trouble = setOf("a.test"))); assertNull(pick(all, 720, dead = all.indices.toSet())); assertNull(pick(emptyList(), 720))
+    }
+
+    @Test fun savedEpisodesHaveOrderlyNames() {
+        assertEquals("ManifyAnime/Sousou no Frieren/Episode 12 ¤ Manify Anime.mp4", keepPath("Sousou no Frieren", 12))
+        assertEquals("Monogatari Series Off & Monster Season", fileName("Monogatari Series: Off & Monster Season")); assertEquals("Re Zero kara", fileName("Re:Zero kara..")); assertEquals("100 no Koto", fileName(" 100% no\tKoto? "))
+        assertEquals("葬送のフリーレン", fileName("葬送のフリーレン")); assertEquals("Tanpa judul", fileName("???")); assertTrue(fileName("x".repeat(300)).length <= 80); assertFalse(fileName("a/../b\\c").contains(Regex("[/\\\\]")))
+        assertTrue(source("720p").whole); assertFalse(source("720p", format = "HLS").whole); assertFalse(Stream("https://a.test/v.m3u8?x=1", "720p", "", emptyMap()).whole)
+        val kept = Kept(Watch(5, "T", "", "s", 12, 3, 90, 1400, 9), "720p", 44, 99); assertEquals(kept.copy(watch = kept.watch.copy(seconds = 0)), Kept.of(JSONObject(kept.toJson().toString())))
+    }
+
+    @Test fun screensFitTheirPhone() {
+        assertEquals("six inches at 720p", .893f, fit(720, 300), .001f); assertEquals(.957f, fit(1080, 420), .001f); assertEquals("never tiny", .84f, fit(720, 320), .001f)
+        assertEquals("tablets stay as drawn", 1f, fit(1600, 320), 0f); assertEquals(.93f, fit(0, 0), 0f); assertTrue(wish("small") < wish("") && wish("") < wish("large"))
     }
 
     /** A host turns away a phone that goes by a browser's name, so the name travels apart from the rest. */
