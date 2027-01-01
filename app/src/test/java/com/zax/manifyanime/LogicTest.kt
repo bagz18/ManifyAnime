@@ -84,6 +84,14 @@ class LogicTest {
         assertEquals("", imageUrl("http://a.test/x.jpg")); assertEquals("", imageUrl("//a.test/x.jpg")); assertEquals("", imageUrl(""))
     }
 
+    /** A host turns away a phone that goes by a browser's name, so the name travels apart from the rest. */
+    @Test fun theSuggestedNameStaysApart() {
+        val s = Stream.list(JSONObject("""{"stream_headers":{"User-Agent":"Chrome","Referer":"https://r.test/"},"streams":[
+            {"direct_url":"https://a.test/1.mp4"},{"direct_url":"https://b.test/2.mp4","stream_headers":{"Referer":"https://b.test/"}}]}"""))
+        assertEquals("Chrome", s[0].agent); assertEquals(mapOf("Referer" to "https://r.test/"), s[0].manners)
+        assertNull(s[1].agent); assertEquals(mapOf("Referer" to "https://b.test/"), s[1].manners)
+    }
+
     @Test fun onlySafeStreamsAndHeadersPass() {
         val list = Stream.list(JSONObject("""{"stream_headers":{"Referer":"https://r.test/","Cookie":"secret","X-Bad":"1"},"streams":[
             {"direct_url":"https://a.test/1.m3u8","resolution":"720p","format":"hls"},{"direct_url":"https://a.test/1.m3u8","resolution":"720p"},

@@ -1,5 +1,12 @@
 # Catatan versi
 
+## 0.3.1
+
+- Video dari sebagian sumber tidak bisa diputar. Aplikasi mengaku sebagai Chrome di Windows, sesuai saran server, dan situs sumber menolaknya. Sekarang ponsel memakai identitasnya sendiri, dan saran server baru dicoba kalau sumbernya menolak.
+- Sumber yang menolak langsung dilewati, tanpa menunggu tiga kali percobaan.
+- Pesan gagal menyertakan kode, supaya penyebabnya mudah dicari.
+- Tes otomatis kini memutar episode sungguhan dari server sungguhan.
+
 ## 0.3.0
 
 Ditulis ulang dari nol. Dipasang langsung di atas 0.2.0: koleksi, riwayat, tanda sudah ditonton, tema, dan login ikut terbawa.

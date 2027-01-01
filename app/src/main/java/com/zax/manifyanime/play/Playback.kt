@@ -20,8 +20,11 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.session.MediaSession
 import com.zax.manifyanime.data.Core
 import com.zax.manifyanime.data.Detail
@@ -57,6 +60,17 @@ fun mimeOf(url: String, format: String): String? {
     }
 }
 
+/** The answer of a host that turned a request down, null for any other trouble. */
+@OptIn(UnstableApi::class)
+private fun refusal(error: Throwable?): Int? = (error as? HttpDataSource.InvalidResponseCodeException)?.responseCode?.takeIf { it in 400..499 && it != 408 && it != 429 }
+
+/** A host that refuses will refuse again, so the next address gets its turn at once instead of after three more tries. */
+@OptIn(UnstableApi::class)
+private object Brisk : DefaultLoadErrorHandlingPolicy() {
+    override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+        if (refusal(info.exception) != null) C.TIME_UNSET else super.getRetryDelayMsFor(info)
+}
+
 /** One viewing session: sources, progress, the next episode and watch-party sync. Lives as long as the player screen. */
 @OptIn(UnstableApi::class)
 @Stable
@@ -87,6 +101,9 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
     private var started = false
     private var tried = 0
     private var asHls = false
+    private var posed = false
+    /** What went wrong last, in a number that can be passed on. */
+    private var fault = 0
     private var since = 0L
     private var savedAt = -1; private var sentAt = -1
     private var lastSave = 0L; private var lastSend = 0L
@@ -112,7 +129,7 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
         save(true)
         job?.cancel()
         player.stop(); player.clearMediaItems()
-        item = next; streams = emptyList(); active = 0; tried = 0; started = false; waiting = true; stepped = false; lost = false
+        item = next; streams = emptyList(); active = 0; tried = 0; started = false; waiting = true; stepped = false; lost = false; fault = 0
         savedAt = -1; sentAt = -1; buffered = 0
         position = next.seconds * 1000L; duration = next.length * 1000L
         phase = Phase.Loading
@@ -127,15 +144,19 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
         }
     }
 
-    private fun load(index: Int, at: Long, hls: Boolean = false) {
+    /**
+     * Hosts compare the name an app goes by with the way it connects, and turn away a phone that calls itself Chrome on Windows.
+     * So the phone goes by its own name first. [pose] uses the suggested one, for a host that insists on it.
+     */
+    private fun load(index: Int, at: Long, hls: Boolean = false, pose: Boolean = false) {
         val s = streams[index]
-        active = index; asHls = hls; waiting = true; phase = Phase.Loading; since = SystemClock.elapsedRealtime()
+        active = index; asHls = hls; posed = pose; waiting = true; phase = Phase.Loading; since = SystemClock.elapsedRealtime()
         val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(12_000).setReadTimeoutMs(20_000)
-        s.headers.entries.firstOrNull { it.key.equals("user-agent", true) }?.let { http.setUserAgent(it.value) }
-        http.setDefaultRequestProperties(s.headers.filterKeys { !it.equals("user-agent", true) })
+        if (pose) http.setUserAgent(s.agent)
+        http.setDefaultRequestProperties(s.manners)
         val media = MediaItem.Builder().setUri(Uri.parse(s.url)).setMimeType(if (hls) MimeTypes.APPLICATION_M3U8 else mimeOf(s.url, s.format))
             .setMediaMetadata(MediaMetadata.Builder().setTitle(item.title).setArtist("Episode ${item.number}").setArtworkUri(item.poster.takeIf { it.isNotEmpty() }?.let(Uri::parse)).build()).build()
-        player.setMediaSource(DefaultMediaSourceFactory(http).createMediaSource(media), at.coerceAtLeast(0))
+        player.setMediaSource(DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(Brisk).createMediaSource(media), at.coerceAtLeast(0))
         player.setPlaybackSpeed(speed)
         player.playWhenReady = wants && !asleep
         player.prepare()
@@ -145,7 +166,7 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
     private fun failed() {
         tried++
         if (tried < minOf(streams.size, 5)) load((active + 1) % streams.size, position)
-        else { player.stop(); phase = Phase.Failed(if (lost) "Koneksi terputus. Video lanjut sendiri begitu tersambung lagi." else "Video tidak bisa dimuat. Coba lagi, atau pilih kualitas lain.") }
+        else { player.stop(); phase = Phase.Failed(if (lost) "Koneksi terputus. Video lanjut sendiri begitu tersambung lagi." else "Video tidak bisa dimuat. Coba lagi, atau pilih kualitas lain." + if (fault != 0) " (kode $fault)" else "") }
     }
     /** Addresses expire, so trying again asks the server for fresh ones. */
     fun retry() = open(item.copy(seconds = (position / 1000).toInt(), length = (duration / 1000).toInt()))
@@ -191,8 +212,14 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
     }
     override fun onPlayerError(error: PlaybackException) {
         lost = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+        val refused = refusal(error.cause); fault = refused ?: error.errorCode
         val unreadable = error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED || error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
-        if (unreadable && !asHls && streams.isNotEmpty()) load(active, position, true) else failed()
+        when {
+            streams.isEmpty() -> failed()
+            refused != null && !posed && streams[active].agent != null -> load(active, position, asHls, true)
+            unreadable && !asHls -> load(active, position, true, posed)
+            else -> failed()
+        }
     }
 
     private fun tick() {
@@ -202,7 +229,7 @@ class Playback(context: Context, private val core: Core, private val scope: Coro
             if (player.duration != C.TIME_UNSET) duration = player.duration
             buffered = player.bufferedPosition
             if (playing && now - lastSave > 10_000) { lastSave = now; val send = now - lastSend > 45_000; if (send) lastSend = now; save(send) }
-        } else if (phase == Phase.Loading && streams.isNotEmpty() && now - since > 25_000 && !asleep) failed()
+        } else if (phase == Phase.Loading && streams.isNotEmpty() && now - since > 25_000 && !asleep) { fault = 0; failed() }
     }
 
     private fun save(send: Boolean) {

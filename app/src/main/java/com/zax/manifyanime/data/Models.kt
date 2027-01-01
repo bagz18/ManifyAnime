@@ -152,6 +152,10 @@ fun continuing(history: List<Watch>, next: Map<Int, Watch>): List<Watch> =
 
 /** One playable address. size is in megabytes, 0 when the server does not know. */
 data class Stream(val url: String, val quality: String, val format: String, val headers: Map<String, String>, val size: Int = 0) {
+    /** The name the server suggests for the app to go by, usually that of a desktop browser. */
+    val agent: String? get() = headers.entries.firstOrNull { it.key.equals("user-agent", true) }?.value
+    /** Everything the host needs to hear besides a name. */
+    val manners: Map<String, String> get() = headers.filterKeys { !it.equals("user-agent", true) }
     companion object {
         private val allowed = setOf("user-agent", "referer", "origin", "accept")
         private fun headers(o: JSONObject?): Map<String, String> = o?.keys()?.asSequence()
