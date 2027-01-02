@@ -21,6 +21,7 @@ class Manify : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         core = Core(this)
+        News.plan(this, core.store.news.value)
     }
 
     /** Posters and avatars. Always still, even when the file could move. */

@@ -496,6 +496,11 @@ private fun Below(p: Playback, detail: Detail?, next: Watch?, go: (Watch) -> Uni
                 }
             }
         }
+        val like = detail?.similar.orEmpty()
+        if (like.isNotEmpty() && !p.inParty) item("like") {
+            Section("Mirip dengan ini")
+            LazyRow(Modifier.bleed(), contentPadding = PaddingValues(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(Gap)) { items(like, { it.id }) { a -> PosterTile(a, "next", Modifier.size(136.dp, 222.dp), episodes(a)) } }
+        }
         talkItems(talk, "Komentar", "Tulis komentar")
     }
 }

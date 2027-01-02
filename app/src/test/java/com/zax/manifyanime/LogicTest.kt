@@ -43,6 +43,32 @@ class LogicTest {
         assertEquals(listOf("KP-7XK2QD", "One Piece", 5, "https://a.test/b.webp"), listOf(said.code, said.title, said.number, said.poster))
     }
 
+    private fun arrival(id: Int, n: Int, asked: Int = id) = Arrival(asked, Watch(id, "x", "", "", id * 100 + n, n))
+    @Test fun onlyWhatIsNewIsNews() {
+        val now = listOf(arrival(1, 5), arrival(2, 9), arrival(3, 4), arrival(4, 2))
+        val known = mapOf(1 to 4, 2 to 9, 3 to 6, 4 to 1)
+        assertEquals("risen, but not the unchanged, the fallen or the begun one", listOf(1), arrivals(known, now, setOf(402)).map { it.watch.anime })
+        assertEquals("nothing is known yet, so nothing is new", 0, arrivals(emptyMap(), now, emptySet()).size)
+        assertEquals("one anime under two numbers is told once", 1, arrivals(mapOf(1 to 4, 7 to 4), listOf(arrival(1, 5), arrival(1, 5, asked = 7)), emptySet()).size)
+        assertEquals(mapOf(1 to 5, 2 to 9, 3 to 6, 4 to 2, 8 to 1), marked(known + (8 to 1), now))
+    }
+    @Test fun aNewVersionComesFromTheOwnServerOnly() {
+        fun offer(url: String, code: Int = 8) = Release.of(json("data" to json("version_code" to code, "version_name" to "0.7.0", "notes" to "a", "download_url" to url, "size_bytes" to 5)))
+        assertEquals("0.7.0", offer(BASE + "storage/manify/Manify-Anime-0.7.0.apk")!!.name)
+        assertNull(offer("https://example.com/Manify-Anime-0.7.0.apk")); assertNull(offer(BASE + "storage/posters/x.apk")); assertNull(offer("http" + BASE.drop(5) + "storage/manify/a.apk")); assertNull(offer(BASE + "storage/manify/a.apk", 0))
+        assertNull(Release.of(JSONObject("""{"success":true,"data":null}""")))
+    }
+    @Test fun namesInALine() {
+        assertEquals(listOf("sekar", "nara_9"), calls("Hai @sekar, sudah lihat punya @nara_9? a@b.com @ab").map { it.second })
+        val line = "Setuju @raka."; val (at, name) = calls(line).single(); assertEquals("raka", name); assertEquals("@raka", line.substring(at))
+        assertEquals("se", calling("hai @se", 7)); assertEquals("", calling("@", 1)); assertNull(calling("a@se", 4)); assertNull(calling("@se kar", 7)); assertEquals("se", calling("@se kar", 3))
+        assertTrue(callable("raka.01")); assertFalse(callable("Raka Putra")); assertFalse(callable("ab"))
+    }
+    @Test fun complaintsGoWhereTheyBelong() {
+        val c = Complaint.comment(json("id" to 3, "comment_author" to "a", "comment_text" to "b", "is_comment_deleted" to 0)); assertEquals("devcp/reports/comment/3/action" to "delete_comment", c.route to c.remove); assertTrue(c.there)
+        val m = Complaint.chat(json("id" to 4, "kind" to "direct", "author_id" to 9, "still_there" to false)); assertEquals("devcp/chat-reports/4" to "delete", m.route to m.remove); assertFalse(m.there)
+    }
+
     @Test fun scoresInEveryServerFormat() {
         assertEquals(8.67, score("8.67")!!, 0.0)
         assertEquals(8.23, score("8.23 / 10.00")!!, 0.0)

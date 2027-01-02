@@ -6,12 +6,15 @@ import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.zax.manifyanime.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
@@ -33,6 +36,8 @@ import javax.crypto.spec.SecretKeySpec
 
 /** An error whose message was written for the person using the app. */
 class Told(message: String) : IOException(message)
+/** How the app introduces itself to its own server. */
+const val AGENT = "ManifyAnime/${BuildConfig.VERSION_NAME} Android"
 const val OFFLINE = "Tidak tersambung ke internet."
 fun Throwable.told() = if (this is Told) message.orEmpty() else OFFLINE
 
@@ -101,6 +106,17 @@ class Session(private val app: Context) {
 interface Transport {
     suspend fun call(route: String, body: JSONObject? = null, method: String = if (body == null) "GET" else "POST"): JSONObject
     suspend fun streams(anime: Int, episode: Int): List<Stream>
+    /** Sends a picture: as the whole body, or as the [field] of a form. */
+    suspend fun upload(route: String, picture: ByteArray, type: String, field: String = ""): JSONObject
+}
+
+/** What the server calls it when a sticker does not work out. */
+private fun sticker(code: String) = when (code) {
+    "TOO_LARGE" -> "Gambarnya terlalu besar. Paling besar 8 MB."
+    "CONVERSION_TOO_LARGE" -> "Gambar bergeraknya terlalu panjang untuk stiker."
+    "BAD_FORMAT", "UNSUPPORTED" -> "Jenis gambar ini tidak didukung. Pakai JPG, PNG, WebP, atau GIF."
+    "CONVERSION_FAILED" -> "Gambar ini tidak bisa dijadikan stiker. Coba gambar lain."
+    else -> ""
 }
 
 class Http(private val session: Session) : Transport {
@@ -113,11 +129,19 @@ class Http(private val session: Session) : Transport {
     override suspend fun call(route: String, body: JSONObject?, method: String): JSONObject = withContext(Dispatchers.IO) {
         require(!route.startsWith("/") && ".." !in route.substringBefore('?'))
         val bearer = session.token
-        val request = Request.Builder().url(BASE + route).method(method, body?.toString()?.toRequestBody(type))
-            .header("Accept", "application/json").header("User-Agent", "ManifyAnime/0.3 Android")
+        answer(route, bearer, method, body?.toString()?.toRequestBody(type), if (route.endsWith("/streams")) slow else client)
+    }
+    override suspend fun upload(route: String, picture: ByteArray, type: String, field: String): JSONObject = withContext(Dispatchers.IO) {
+        val file = picture.toRequestBody(type.toMediaType())
+        answer(route, session.token, "POST", if (field.isEmpty()) file else MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart(field, "gambar", file).build(), slow)
+    }
+
+    private fun answer(route: String, bearer: String, method: String, body: RequestBody?, by: OkHttpClient): JSONObject {
+        val request = Request.Builder().url(BASE + route).method(method, body)
+            .header("Accept", "application/json").header("User-Agent", AGENT)
             .header("X-Guest-Device-Hash", session.guest).header("X-Device-Id", session.guest)
             .apply { if (bearer.isNotEmpty()) header("Authorization", "Bearer $bearer") }.build()
-        (if (route.endsWith("/streams")) slow else client).newCall(request).execute().use { reply ->
+        return by.newCall(request).execute().use { reply ->
             if (reply.code == 401 && bearer.isNotEmpty()) {
                 if (bearer == session.token) session.forget()
                 throw Told("Sesi berakhir. Masuk kembali.")
@@ -127,7 +151,7 @@ class Http(private val session: Session) : Transport {
             val json = runCatching { JSONObject(source.readUtf8()) }.getOrNull()
             if (reply.code >= 500 || json == null) throw Told("Layanan sedang sibuk.")
             if (!reply.isSuccessful || !json.optBoolean("success", true))
-                throw Told(json.str("message").ifEmpty { json.str("detail") }.ifEmpty { "Permintaan gagal (${reply.code})." })
+                throw Told(json.str("message").ifEmpty { json.str("detail") }.ifEmpty { sticker(json.str("error")) }.ifEmpty { "Permintaan gagal (${reply.code})." })
             json
         }
     }

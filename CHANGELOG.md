@@ -1,5 +1,26 @@
 # Catatan versi
 
+## 0.6.0
+
+**Kabar**
+- Notifikasi saat anime yang kamu simpan atau tonton punya episode baru. Diperiksa beberapa jam sekali, dan bisa dimatikan di Pengaturan.
+- Aplikasi memberi tahu saat ada versi baru, lengkap dengan catatan dan tombol unduhnya.
+
+**Menonton**
+- Anime yang mirip tampil di halaman nonton, di antara daftar episode dan komentar.
+
+**Obrolan dan pesan**
+- Stiker: buat dari foto atau GIF, simpan dari obrolan, lalu kirim lagi kapan saja.
+- Ketik @ untuk menyebut seseorang. Namanya ditandai, dan orangnya diberi tahu.
+- Pesan di obrolan dan pesan pribadi bisa dilaporkan.
+- Blokir orang dari kartu profilnya. Pesannya tidak sampai dan tulisannya tidak tampil untukmu. Daftarnya ada di Pengaturan.
+
+**Profil**
+- Anggota Plus bisa memasang, mengganti, dan menghapus banner komentar.
+- Tim Manify melihat laporan yang masuk di halaman Laporan.
+
+Membutuhkan backend dengan migrasi `029_safety_and_manify_releases`.
+
 ## 0.5.0
 
 **Teman**

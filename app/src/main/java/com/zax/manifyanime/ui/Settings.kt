@@ -29,7 +29,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.SingletonImageLoader
-import com.zax.manifyanime.BuildConfig
 import com.zax.manifyanime.Manify
 import com.zax.manifyanime.R
 import com.zax.manifyanime.data.Fetch
@@ -50,6 +49,8 @@ fun SettingsScreen() {
         Top("Pengaturan")
         Begin()
         Setting("Lanjut otomatis", "Langsung putar episode berikutnya", auto) { store.setAutoplay(!auto) }
+        val (told, flip) = rememberNewsSwitch()
+        Setting("Kabar episode baru", "Untuk anime yang kamu simpan atau tonton", told, flip)
 
         Section("Tampilan")
         Bento(Trays.trio) {
@@ -72,17 +73,18 @@ fun SettingsScreen() {
 
         Section("Akun")
         var sure by remember { mutableStateOf(false) }
-        if (signed) Bento(Trays.links) {
+        if (signed) Bento(Trays.account) {
             Tile(onClick = { nav.open("edit") }) { Corner(Icons.Pencil, "Edit profil") }
             Tile(onClick = { sure = true }) { Corner(Icons.Exit, "Keluar dari akun") }
+            Tile(onClick = { nav.open("blocked") }) { Corner(Icons.Block, if (core.blocked.isEmpty()) "Orang yang diblokir" else "${core.blocked.size} orang diblokir") }
         } else Action("Masuk dengan Google", Modifier.fillMaxWidth(), Icons.Person) { if (!core.session.login(context)) core.say("Tidak ada browser untuk membuka halaman masuk.") }
         if (sure) Ask("Keluar dari akun?", "Koleksi tetap ada di ponsel ini. Riwayat akun muncul lagi setelah kamu masuk.", { sure = false }) {
             Action("Keluar", Modifier.fillMaxWidth(), color = c.coral, ink = if (c.night) c.deep else Color.White) { sure = false; core.logout() }
             Quiet("Batal", Modifier.fillMaxWidth(), color = if (c.night) c.done else c.tile) { sure = false }
         }
-        Row(Modifier.padding(top = 30.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.logo), null, Modifier.height(26.dp).aspectRatio(432f / 304f)); Note("Manify Anime ${BuildConfig.VERSION_NAME}")
-        }
+        Section("Aplikasi")
+        VersionTile()
+        Image(painterResource(R.drawable.logo), null, Modifier.padding(top = 26.dp).height(26.dp).aspectRatio(432f / 304f))
     }
 }
 

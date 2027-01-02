@@ -31,6 +31,16 @@ class StoreTest {
     private val prefs = context.getSharedPreferences("manify-native", Context.MODE_PRIVATE)
     @Before @After fun clean() { prefs.edit().clear().commit(); context.getSharedPreferences("manify-session", Context.MODE_PRIVATE).edit().clear().commit() }
 
+    @Test fun remembersWhatIsFollowedAndWhatIsKept() {
+        val store = Store(context); store.open("guest"); val now = System.currentTimeMillis()
+        store.record(Watch(5, "Lama", "", "", 51, 1, 60, 1400, now - 90 * 86_400_000L)); store.record(Watch(6, "Baru", "", "", 61, 1, 60, 1400, now))
+        store.toggleSaved(com.zax.manifyanime.data.Anime(7, "Disimpan", ""))
+        assertEquals("watched lately and saved, but not what was left long ago", listOf(6, 7), store.follows())
+        store.mark(mapOf(6 to 3, 7 to 12, 99 to 1)); assertEquals("marks of what nobody follows go", mapOf(6 to 3, 7 to 12), Store(context).apply { open("guest") }.marks())
+        val a = "a".repeat(64); val b = "b".repeat(64); store.keepSticker(a); store.keepSticker(b); store.keepSticker(a); assertEquals(listOf(a, b), Store(context).stickers.value); store.dropSticker(a); assertEquals(listOf(b), Store(context).stickers.value)
+        assertTrue("news is on until switched off", Store(context).news.value); store.setNews(false); assertFalse(Store(context).news.value); store.pass(9); assertEquals(9, Store(context).passed.value)
+    }
+
     @Test fun keepsTheLibraryFromTheOldVersion() {
         prefs.edit()
             .putString("bookmarks", """{"824":{"id":824,"title":"One Piece","poster_url":"/storage/posters/a.webp","saved":20},"1971":{"id":1971,"title":"Sousou no Frieren","poster_url":"https://a.test/b.webp","saved":30}}""")

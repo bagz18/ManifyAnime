@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -116,15 +117,22 @@ fun Field(
         value, change, modifier.semantics { contentDescription = hint }, textStyle = Type.body.copy(color = c.ink), singleLine = lines == 1, maxLines = lines,
         cursorBrush = SolidColor(c.link), keyboardOptions = KeyboardOptions(capitalization = caps, keyboardType = keyboard, imeAction = ime),
         keyboardActions = KeyboardActions(onAny = { submit() }),
-        decorationBox = { inner ->
-            Row(Modifier.fillMaxWidth().clip(Round).background(ground).heightIn(min = 54.dp).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) { Icon(icon, null, Modifier.size(22.dp), c.mute); Spacer(Modifier.width(11.dp)) }
-                Box(Modifier.weight(1f).padding(end = 8.dp)) { if (value.isEmpty()) Text(hint, color = c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis); inner() }
-                if (icon != null && value.isNotEmpty()) IconAction(Icons.Close, "Hapus tulisan", size = 42.dp, glyph = 17.dp) { change("") }
-            }
-        },
+        decorationBox = { inner -> Around(value.isEmpty(), hint, icon, ground, { change("") }, inner) },
     )
 }
+/** The same field for whoever has to know where the cursor stands. */
+@Composable
+fun Field(value: TextFieldValue, change: (TextFieldValue) -> Unit, hint: String, modifier: Modifier = Modifier, lines: Int = 1, ground: Color = c.tile, caps: KeyboardCapitalization = KeyboardCapitalization.None) = BasicTextField(
+    value, change, modifier.semantics { contentDescription = hint }, textStyle = Type.body.copy(color = c.ink), singleLine = lines == 1, maxLines = lines,
+    cursorBrush = SolidColor(c.link), keyboardOptions = KeyboardOptions(capitalization = caps, imeAction = ImeAction.Default), decorationBox = { inner -> Around(value.text.isEmpty(), hint, null, ground, {}, inner) },
+)
+@Composable
+private fun Around(empty: Boolean, hint: String, icon: ImageVector?, ground: Color, clear: () -> Unit, inner: @Composable () -> Unit) =
+    Row(Modifier.fillMaxWidth().clip(Round).background(ground).heightIn(min = 54.dp).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) { Icon(icon, null, Modifier.size(22.dp), c.mute); Spacer(Modifier.width(11.dp)) }
+        Box(Modifier.weight(1f).padding(end = 8.dp)) { if (empty) Text(hint, color = c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis); inner() }
+        if (icon != null && !empty) IconAction(Icons.Close, "Hapus tulisan", size = 42.dp, glyph = 17.dp, onClick = clear)
+    }
 
 /** Pictures move only for Plus members, and never for someone who switched that off here or on the phone. */
 @Composable

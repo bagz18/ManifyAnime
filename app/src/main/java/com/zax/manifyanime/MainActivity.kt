@@ -70,13 +70,14 @@ class MainActivity : ComponentActivity() {
             }
             ManifyTheme(theme, size) { App(this) }
         }
-        if (savedInstanceState == null) core.callback(intent.data)
+        if (savedInstanceState == null) { core.callback(intent.data); core.wanted.value = intent.getIntExtra(News.ANIME, 0) }
         importWebVersion()
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         Manify.core.callback(intent.data)
+        intent.getIntExtra(News.ANIME, 0).let { if (it > 0) Manify.core.wanted.value = it }
     }
     override fun onStart() { super.onStart(); Manify.core.awake() }
 

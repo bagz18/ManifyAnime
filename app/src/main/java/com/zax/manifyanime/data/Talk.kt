@@ -25,6 +25,8 @@ data class Remark(
     /** False while the server only knows a plain like. */
     val rich: Boolean = false,
     val banner: Backdrop? = null,
+    /** What others type after an @ to call this person. */
+    val handle: String = "",
     /** In a private conversation: whether the other person has seen it. */
     val read: Boolean = false,
 ) {
@@ -69,7 +71,7 @@ data class Remark(
                 plus = o.flag("is_premium"), staff = o.str("role").lowercase() in staffRoles, spoiler = o.flag("is_spoiler"), system = o.flag("is_system"),
                 parent = o.optLong("parent_id").takeIf { it > 0 } ?: o.optLong("reply_to_id"),
                 parentName = o.str("parent_username").ifEmpty { o.str("reply_to_username") }, quote = o.str("reply_to_text"),
-                tally = tally, mine = mine, rich = knows(o), banner = Backdrop.of(o),
+                tally = tally, mine = mine, rich = knows(o), banner = Backdrop.of(o), handle = o.str("username").substringBefore('#'),
             )
         }
     }
@@ -90,7 +92,7 @@ fun threads(all: List<Remark>): List<Pair<Remark, List<Remark>>> {
 /** What a chat line shows. Some carry a code instead of words. */
 sealed interface Said {
     data class Words(val text: String) : Said
-    data class Sticker(val url: String) : Said
+    data class Sticker(val url: String, val id: String = url.substringAfterLast('/').substringBefore('.')) : Said
     /** A ready-made cheer: one big emoji and a shout. */
     data class Cheer(val emoji: String, val shout: String) : Said
     /** Something that happened, told in passing. */
@@ -103,10 +105,13 @@ private val sticker = Regex("^\\[STICKER_U:([a-f0-9]{64})]$")
 private val cheer = Regex("^\\[STICKER:([^\\]]+)]$")
 private val gift = Regex("^\\[GIVEAWAY_KP:\\d+]$")
 private val clan = Regex("^\\[CLAN_BC:\\d+]([\\s\\S]*)$")
+/** Where a kept sticker is found, and how it is written in a message. */
+fun stickerUrl(id: String) = BASE + "storage/stickers/$id.webp"
+fun stickerCode(id: String) = "[STICKER_U:$id]"
 fun said(text: String): Said {
     val line = text.trim()
     invite.find(line)?.let { val (code, title, number, poster) = it.destructured; return Said.Invite(code, title, number.toIntOrNull() ?: 1, imageUrl(poster)) }
-    sticker.find(line)?.let { return Said.Sticker(BASE + "storage/stickers/${it.groupValues[1]}.webp") }
+    sticker.find(line)?.let { return Said.Sticker(stickerUrl(it.groupValues[1])) }
     cheer.find(line)?.let { found ->
         val parts = found.groupValues[1].split('|').map { it.trim() }.filter { it.isNotEmpty() }
         val emoji = parts.firstOrNull { p -> p.codePoints().anyMatch { it > 0x2190 } }.orEmpty()
@@ -127,9 +132,9 @@ fun brief(text: String): String = when (val s = said(text)) {
 }
 
 /** Whoever is signed in, as far as it matters for what they may take down. The server checks it again. */
-data class Me(val id: Int = -1, val role: String = "", val plus: Boolean = false) {
+data class Me(val id: Int = -1, val role: String = "", val plus: Boolean = false, val handle: String = "") {
     val signed get() = id > 0
-    private val staff get() = role.lowercase() in setOf("admin", "dev", "developer")
+    val staff get() = role.lowercase() in setOf("admin", "dev", "developer")
     fun mayRemove(m: Remark) = signed && (m.by == id || staff)
     /** The server's own rule: Plus members and staff open rooms, everyone may join one. */
     val mayHost get() = signed && (plus || staff)

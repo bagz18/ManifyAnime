@@ -11,7 +11,9 @@ Versi 0.3.0 ditulis ulang dari nol dengan Kotlin, Jetpack Compose, dan Media3. P
 - **Menemukan:** pencarian, genre, jadwal seminggu, peringkat, dan anime acak dari seluruh katalog.
 - **Mengingat:** koleksi, riwayat, tanda sudah ditonton, dan unduhan di `Download/ManifyAnime`. Progres yang gagal terkirim disimpan dan dikirim ulang.
 - **Bersama:** nonton bareng dengan kode ruang, komentar per episode dengan balasan dan reaksi, obrolan langsung, serta banner dan avatar bergerak untuk anggota Manify Plus.
-- **Teman:** tambah lewat tag, kartu profil, afinitas, pesan pribadi, dan tanda sedang mengetik.
+- **Teman:** tambah lewat tag, kartu profil, afinitas, pesan pribadi, stiker buatan sendiri, sebut nama dengan @, dan tanda sedang mengetik.
+- **Kabar:** notifikasi episode baru dari anime yang diikuti, dan pemberitahuan saat ada versi baru.
+- **Aman:** laporkan komentar atau pesan, dan blokir orang yang mengganggu.
 
 ## Struktur
 
@@ -33,7 +35,7 @@ Untuk membangun sendiri, gunakan JDK 21:
 ./gradlew assembleDebug testDebugUnitTest
 ```
 
-APK rilis dari Actions sengaja **tidak ditandatangani**. Kunci rilis hanya ada di perangkat pemilik, dan `scripts/release.sh` menandatanganinya di sana.
+APK rilis dari Actions sengaja **tidak ditandatangani**. Kunci rilis hanya ada di perangkat pemilik, dan `scripts/release.sh` menandatanganinya di sana. `scripts/backup-key.js` membuat salinan kunci yang terkunci kata sandi untuk disimpan di tempat lain.
 
 ## Lisensi pihak ketiga
 

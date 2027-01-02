@@ -22,6 +22,16 @@ class Store(context: Context) {
         prefs.getString("theme", null) ?: if (prefs.contains("night")) (if (prefs.getBoolean("night", false)) "dark" else "light") else "system"
     )
     val autoplay = MutableStateFlow(prefs.getBoolean("autoplay", true))
+    /** Whether to say so when a followed anime gets a new episode. */
+    val news = MutableStateFlow(prefs.getBoolean("news", true))
+    /** Set once the phone's own question about notifications has been explained, so nobody is asked twice. */
+    var toldOfNews: Boolean
+        get() = prefs.getBoolean("news-told", false)
+        set(v) = prefs.edit().putBoolean("news-told", v).apply()
+    /** The newer version someone has said "later" to. The one after that is offered again. */
+    val passed = MutableStateFlow(prefs.getInt("passed", 0))
+    /** Stickers kept to send again, the last used first. */
+    val stickers = MutableStateFlow(prefs.getString("stickers", "").orEmpty().split(',').filter { it.length == 64 })
     /** "small", "large", or nothing for what suits the screen. */
     val size = MutableStateFlow(prefs.getString("size", "").orEmpty())
     /** Whether the banners and pictures of Plus members may move. */
@@ -109,6 +119,18 @@ class Store(context: Context) {
 
     fun setTheme(value: String) { theme.value = value; prefs.edit().putString("theme", value).apply() }
     fun setSize(value: String) { size.value = value; prefs.edit().putString("size", value).apply() }
+    fun setNews(value: Boolean) { news.value = value; prefs.edit().putBoolean("news", value).apply() }
+    fun pass(version: Int) { passed.value = version; prefs.edit().putInt("passed", version).apply() }
+    fun keepSticker(id: String) = putStickers((listOf(id) + stickers.value.filter { it != id }).take(80))
+    fun dropSticker(id: String) = putStickers(stickers.value - id)
+    private fun putStickers(all: List<String>) { stickers.value = all; prefs.edit().putString("stickers", all.joinToString(",")).apply() }
+
+    /** What someone follows: everything saved, and whatever they watched in the last two months. */
+    fun follows(now: Long = System.currentTimeMillis()): List<Int> =
+        (history.value.filter { now - it.updated < 60 * 86_400_000L }.sortedByDescending { it.updated }.map { it.anime } + saved.value.map { it.id }).distinct().take(150)
+    /** The last episode known of each followed anime. */
+    fun marks(): Map<Int, Int> = read("marks").let { o -> o.keys().asSequence().mapNotNull { k -> k.toIntOrNull()?.let { it to o.optInt(k) } }.toMap() }
+    fun mark(all: Map<Int, Int>) { val still = follows().toSet(); write("marks", JSONObject().also { o -> all.forEach { (k, v) -> if (k in still) o.put(k.toString(), v) } }) }
     fun setMotion(value: Boolean) { motion.value = value; prefs.edit().putBoolean("motion", value).apply() }
     fun setAutoplay(value: Boolean) { autoplay.value = value; prefs.edit().putBoolean("autoplay", value).apply() }
 

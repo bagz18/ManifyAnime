@@ -56,6 +56,7 @@ fun HomeScreen() {
     Refreshable(page.busy && home != null, { core.refresh("home", 0, true); core.refresh(CHAT, 0); core.refresh("schedule", 0, true) }) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 24.dp)) {
             item("top") { HomeTop(offline = page.error != null && home != null) }
+            item("update") { Update() }
             if (home == null) item("wait") {
                 if (page.error != null) Unreachable(page.error) { core.refresh("home", 0, true) }
                 else Column(verticalArrangement = Arrangement.spacedBy(Gap)) { Waiting(Trays.lead); Waiting(Trays.today); Waiting(Trays.left) }

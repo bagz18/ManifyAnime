@@ -99,7 +99,7 @@ fun PersonCard(id: Int, close: () -> Unit) {
     val signed by core.session.signed.collectAsState()
     val route = "users/$id/profile"; val page = load(route, 5_000); val p = page.read { Person.of(it.getJSONObject("data")) }
     val here = if (signed && id != me.id) load("users/$id/presence", 10_000).body?.optJSONObject("data")?.flag("online") == true else false
-    var busy by remember { mutableStateOf(false) }; var sure by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }; var sure by remember { mutableStateOf(false) }; var away by remember { mutableStateOf(false) }
     val fresh = { busy = false; core.refresh(route, 0); core.refresh(FRIENDS, 0) }
     fun ask(where: String, body: JSONObject?, method: String = "POST") { if (!busy) { busy = true; core.act(where, body, method, failed = { busy = false }) { r -> r.str("message").let { if (it.isNotEmpty()) core.say(it) }; fresh() } } }
     if (!LocalAlone.current) Dialog(close) {
@@ -142,7 +142,10 @@ fun PersonCard(id: Int, close: () -> Unit) {
                             p.bond?.let { BondTile(it, inner) }
                             if (id == me.id) Quiet("Edit profil", Modifier.fillMaxWidth(), Icons.Pencil, inner) { close(); nav.open("edit") }
                             else if (!signed) Action("Masuk untuk berteman", Modifier.fillMaxWidth(), Icons.Person) { close(); if (!core.session.login(context)) core.say("Tidak ada browser untuk membuka halaman masuk.") }
-                            else {
+                            else if (id in core.blocked) {
+                                Note("Kamu memblokir ${p.name}. Pesannya tidak sampai, dan tulisannya tidak tampil untukmu.", Modifier.padding(vertical = 4.dp))
+                                Action("Buka blokir", Modifier.fillMaxWidth(), Icons.Block) { core.block(id, p.name, false) }
+                            } else {
                                 when (p.relation) {
                                     "incoming" -> Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                                         Action("Terima", Modifier.weight(1f), Icons.Check, enabled = !busy) { ask("friends/$id/accept", JSONObject()) }
@@ -153,7 +156,10 @@ fun PersonCard(id: Int, close: () -> Unit) {
                                 }
                                 val write = { close(); nav.open("direct", p.toJson().toString()) }
                                 if (p.relation == "friends") Action("Kirim pesan", Modifier.fillMaxWidth(), Icons.Send, onClick = write) else Quiet("Kirim pesan", Modifier.fillMaxWidth(), Icons.Send, inner, write)
-                                if (p.relation == "friends") Text("Hapus dari teman", Modifier.align(Alignment.CenterHorizontally).press { sure = true }.padding(horizontal = 18.dp, vertical = 12.dp), style = Type.small, color = c.mute)
+                                Row(Modifier.align(Alignment.CenterHorizontally)) {
+                                    if (p.relation == "friends") Text("Hapus dari teman", Modifier.press { sure = true }.padding(horizontal = 16.dp, vertical = 12.dp), style = Type.small, color = c.mute)
+                                    Text("Blokir", Modifier.press { away = true }.padding(horizontal = 16.dp, vertical = 12.dp), style = Type.small, color = c.mute)
+                                }
                             }
                         }
                     }
@@ -161,9 +167,26 @@ fun PersonCard(id: Int, close: () -> Unit) {
             }
         }
     }
+    if (away) Ask("Blokir ${p?.name.orEmpty()}?", "Kalian tidak lagi berteman, pesannya tidak sampai kepadamu, dan tulisannya tidak tampil untukmu. Orangnya tidak diberi tahu.", { away = false }) {
+        Action("Blokir", Modifier.fillMaxWidth(), Icons.Block, c.coral, if (c.night) c.deep else Color.White) { away = false; core.block(id, p?.name.orEmpty(), true, close) }
+        Quiet("Batal", Modifier.fillMaxWidth(), color = inset) { away = false }
+    }
     if (sure) Ask("Hapus ${p?.name.orEmpty()} dari teman?", "Kalian berdua tidak lagi berteman. Pesannya tetap ada.", { sure = false }) {
         Action("Hapus", Modifier.fillMaxWidth(), Icons.Trash, c.coral, if (c.night) c.deep else Color.White) { sure = false; ask("friends/$id", null, "DELETE") }
         Quiet("Batal", Modifier.fillMaxWidth(), color = inset) { sure = false }
+    }
+}
+
+/** Everyone this person has blocked, and the way back. */
+@Composable
+fun BlockedScreen() {
+    val core = Manify.core; val page = load("blocks", 0); val out = core.blocked
+    val list = remember(page.body, out) { page.body?.rows().orEmpty().map { Person.of(it) }.filter { it.id in out } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
+        item("top") { Top("Diblokir") }
+        if (page.body == null) item("wait") { if (page.error != null) Trouble(page.error) { core.refresh("blocks", 0) } else Waiting(Trays.rows) }
+        else if (list.isEmpty()) item("none") { Blank("Tidak ada yang diblokir", "Untuk memblokir seseorang, ketuk fotonya di komentar atau obrolan, lalu pilih Blokir.") }
+        items(list, { it.id }) { p -> PersonRow(p, "@${p.call}", {}, Modifier.animateItem()) { Text("Buka blokir", Modifier.press { core.block(p.id, p.name, false) }.padding(14.dp), style = Type.strong, color = c.link) } }
     }
 }
 

@@ -14,6 +14,7 @@ import java.util.Collections
 class FakeTransport(private val context: Context) : Transport, Wire {
     val posted: MutableList<Pair<String, JSONObject>> = Collections.synchronizedList(mutableListOf())
     var keys = 4
+    @Volatile var role = "user"
     val opened: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
     @Volatile var offline = false
 
@@ -84,13 +85,19 @@ class FakeTransport(private val context: Context) : Transport, Wire {
         wire(120)
         if (offline) throw java.io.IOException("no network")
         val path = route.substringBefore('?')
-        if (method == "DELETE") { path.removePrefix("friends/").toIntOrNull()?.let { friends -= it; incoming -= it; outgoing -= it }; chat.removeAll { path == "chat/messages/${it.getInt("id")}" }; removed += path; comments.removeAll { path == "anime/1971/comments/${it.getInt("id")}" }; return ok() }
+        if (method == "DELETE") { if (path.endsWith("/block")) { blocked -= path.split('/')[1].toInt(); return ok() }; path.removePrefix("friends/").toIntOrNull()?.let { friends -= it; incoming -= it; outgoing -= it }; chat.removeAll { path == "chat/messages/${it.getInt("id")}" }; removed += path; comments.removeAll { path == "anime/1971/comments/${it.getInt("id")}" }; return ok() }
         if (body != null) posted += path to JSONObject(body.toString())
         return when {
             path.endsWith("/react") && body != null -> body.getString("emoji").let { e -> ok("reactions" to json(e to 1, "🔥" to 2), "my_reactions" to JSONArray(listOf(e))) }
             path.endsWith("/comments") && body != null -> comment(90 + posted.size, 5, body.getString("content"), "2027-01-01 08:00:00", body.optInt("parent_id")).also { comments.add(0, it) }.let { ok("data" to it) }
             path == "home" || path == "schedule" || path == "genres" -> asset(path)
             path == "auth/ws-ticket" -> ok("ticket" to "test")
+            path == "manify/version" -> ok("data" to (release ?: JSONObject.NULL))
+            path == "manify/news" -> ok("data" to JSONArray(route.substringAfter("ids=").split(',').map { it.toInt() }.map { id -> json("asked" to id, "anime_id" to id, "anime_title" to if (id == 1971) "Sousou no Frieren" else "Anime $id", "poster_url" to "", "episode_id" to id * 10_000 + (newest[id] ?: 1), "episode_number" to (newest[id] ?: 1)) }))
+            path == "blocks" -> ok("data" to JSONArray(blocked.map(::person)))
+            path.endsWith("/block") -> { val id = path.split('/')[1].toInt(); blocked += id; friends -= id; ok() }
+            path == "devcp/chat-reports" && body == null -> ok("data" to list(json("id" to 1, "kind" to "chat", "author_id" to 4, "author_name" to "nara", "text" to "Beli pulsa murah di sini", "reason" to "Spam atau promosi", "reporter_name" to "Arga", "created_at" to "2026-12-31 10:20:00", "still_there" to true)))
+            path == "devcp/reports" -> ok("comment_reports" to list(json("id" to 2, "comment_author" to "dimas", "comment_text" to "Ternyata dia selamat.", "reason" to "Spoiler tanpa tanda", "reporter_name" to "Sekar", "created_at" to "2026-12-31 09:00:00", "is_comment_deleted" to false)))
             path == "friends" -> json("status" to "success", "friends" to JSONArray(friends.map(::person)), "incoming" to JSONArray(incoming.map(::person)), "outgoing" to JSONArray(outgoing.map(::person)))
             path == "friends/add" -> { val id = body!!.optInt("friend_id").takeIf { it > 0 } ?: (people.indexOfFirst { it.equals(body.optString("friend_tag").substringBefore('#'), true) } + 1); if (id <= 0) throw Told("Pengguna tidak ditemukan."); outgoing += id; ok("message" to "Permintaan pertemanan terkirim ke ${people[id - 1]}.") }
             path.startsWith("friends/") && path.endsWith("/accept") -> { val id = path.split('/')[1].toInt(); incoming -= id; friends += id; ok("message" to "Sekarang kamu berteman dengan ${people[id - 1]}!") }
@@ -118,18 +125,25 @@ class FakeTransport(private val context: Context) : Transport, Wire {
             path == "watch-parties" -> ok("party_code" to "KP-AB34CD")
             path.startsWith("watch-parties/") && (body == null || path.endsWith("/join")) -> ok("party" to party())
             path == "guest/keys" -> ok("data" to json("remaining_keys" to keys, "cooldown_seconds" to if (keys == 0) 5400 else 0, "unlocked_episodes" to JSONArray(opened.toList())))
-            path == "auth/me" -> ok("data" to json("id" to 5, "name" to "Raka", "username" to "raka", "email" to "raka@example.com", "level" to 14, "exp" to 2760, "total_anime_watched" to 37, "total_minutes_watched" to 12840, "birthday" to "2001-05-17", "is_premium" to true, "comment_bg" to MOVING, "role" to "user"))
+            path == "auth/me" -> ok("data" to json("id" to 5, "name" to "Raka", "username" to "raka", "email" to "raka@example.com", "level" to 14, "exp" to 2760, "total_anime_watched" to 37, "total_minutes_watched" to 12840, "birthday" to "2001-05-17", "is_premium" to true, "comment_bg" to MOVING, "role" to role))
             path == "user/history" && body == null -> ok("data" to JSONArray())
             body != null -> ok()
             else -> throw Told("Tidak ada data uji untuk $route")
         }
     }
 
+    /** What the server would say about a newer app, and the last episode of each anime. Tests change both. */
+    @Volatile var release: JSONObject? = null
+    val newest = java.util.concurrent.ConcurrentHashMap<Int, Int>()
+    private val blocked = Collections.synchronizedSet(linkedSetOf<Int>())
+    val uploaded: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    override suspend fun upload(route: String, picture: ByteArray, type: String, field: String): JSONObject { wire(300); uploaded += "$route $type ${picture.size}"; return ok("hash" to STICKER) }
+
     private val chat: MutableList<JSONObject> = Collections.synchronizedList(mutableListOf(
         message(1, 3, "Siapa yang mau nobar One Piece malam ini?", "2026-12-31 09:01:00"), message(2, 2, "Aku ikut, kirim kodenya ya", "2026-12-31 09:03:00"),
         message(3, 5, "Gas, aku bawa camilan", "2026-12-31 09:04:00", "Siapa yang mau nobar One Piece malam ini?"), message(4, 4, "Episode terbaru Frieren bikin diam sebentar", "2026-12-31 10:20:00"), message(5, 4, "Musiknya juga juara", "2026-12-31 10:21:00").put("is_premium", true).put("comment_bg", MOVING),
         // A real sticker, and codes that must never be read out as they are
-        message(6, 1, "[STICKER_U:fab894831404f63a8d2952c2494edbbf8318dea434ad9d0483fbe5400f065b09]", "2026-12-31 10:30:00"), message(7, 1, "[GIVEAWAY_KP:7]", "2026-12-31 10:31:00").put("is_system", 1),
+        message(6, 1, "[STICKER_U:$STICKER]", "2026-12-31 10:30:00"), message(7, 1, "[GIVEAWAY_KP:7]", "2026-12-31 10:31:00").put("is_system", 1),
     ))
     fun says(id: Int, who: Int, text: String) = message(id, who, text, java.time.Instant.now().toString())
 
@@ -150,7 +164,7 @@ class FakeTransport(private val context: Context) : Transport, Wire {
         comment(2, 3, "Ternyata dia selamat.", "2026-12-31 05:00:00", 0, "is_spoiler" to true),
     )
 
-    companion object { const val MOVING = "https://www.gstatic.com/webp/animated/1.webp" }
+    companion object { const val STICKER = "fab894831404f63a8d2952c2494edbbf8318dea434ad9d0483fbe5400f065b09"; const val MOVING = "https://www.gstatic.com/webp/animated/1.webp" }
 
     override suspend fun streams(anime: Int, episode: Int): List<Stream> {
         wire(160)

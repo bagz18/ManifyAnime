@@ -28,7 +28,7 @@ class Socket : Wire {
     private val client by lazy { OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build() }
     override fun open(room: String, ticket: String, hear: (JSONObject?) -> Unit): Line {
         val url = BASE + "ws/chat/" + Uri.encode(room) + if (ticket.isEmpty()) "" else "?ticket=" + Uri.encode(ticket)
-        val socket = client.newWebSocket(Request.Builder().url(url).header("User-Agent", "ManifyAnime/0.5 Android").build(), object : WebSocketListener() {
+        val socket = client.newWebSocket(Request.Builder().url(url).header("User-Agent", AGENT).build(), object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) { runCatching { JSONObject(text) }.onSuccess(hear) }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); hear(null) }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = hear(null)
@@ -82,7 +82,7 @@ class Room(private val core: Core, val name: String) {
         }
     }
     private fun note(m: JSONObject) {
-        val u = m.optJSONObject("user") ?: return; val id = u.optInt("id")
+        val u = m.optJSONObject("user") ?: return; val id = u.optInt("id"); if (id in core.blocked) return
         if (!m.optBoolean("on", true)) { spoke(id); return }
         val one = Typist(id, u.str("name").ifEmpty { "Seseorang" }, imageUrl(u.str("avatar_url")), u.flag("is_premium"), SystemClock.elapsedRealtime() + 4500)
         typists = if (typists.any { it.id == id }) typists.map { if (it.id == id) one else it } else typists + one

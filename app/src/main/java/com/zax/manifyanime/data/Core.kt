@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +41,11 @@ class Core(app: Context, transport: Transport? = null) {
     private var generation = 0
     private var leaving = false
     private val sending = Mutex()
+    /** People whose words are not shown here. The server keeps the list and leaves them out by itself; this is for what arrives live. */
+    var blocked by mutableStateOf<Set<Int>>(emptySet()); private set
+    private var blocksAt = 0L
+    /** An anime that a notification was tapped for. */
+    val wanted = MutableStateFlow(0)
 
     init {
         store.open(session.account)
@@ -54,14 +62,31 @@ class Core(app: Context, transport: Transport? = null) {
                 if (!now && !leaving) say("Sesi berakhir. Masuk lagi untuk melanjutkan.")
                 was = now; leaving = false; generation++; me.value = null
                 pages.values.forEach { it.value = Load() }
+                blocked = emptySet(); blocksAt = 0
                 store.open(session.account)
-                syncHistory()
+                syncHistory(); syncBlocks()
             }
         }
     }
 
     fun say(text: String) { notices.tryEmit(text) }
-    fun awake() { wakes.value++; syncHistory() }
+    fun awake() { wakes.value++; syncHistory(); syncBlocks() }
+
+    private fun syncBlocks() {
+        if (!session.signed.value || System.currentTimeMillis() - blocksAt < 600_000) return
+        blocksAt = System.currentTimeMillis(); val born = generation
+        scope.launch {
+            val reply = try { net.call("blocks") } catch (e: CancellationException) { throw e } catch (_: Exception) { blocksAt = 0; return@launch }
+            if (born == generation) blocked = reply.rows().map { it.optInt("id") }.toSet()
+        }
+    }
+    /** Blocks someone or takes it back. Everything that lists people is asked for again. */
+    fun block(id: Int, name: String, on: Boolean, done: () -> Unit = {}) = act("users/$id/block", if (on) JSONObject() else null, if (on) "POST" else "DELETE") {
+        blocked = if (on) blocked + id else blocked - id
+        say(if (on) "$name diblokir" else "Blokir $name dibuka")
+        pages.keys.filter { it == "blocks" || it == "friends" || it.startsWith("users/$id/") || it.startsWith("messages/") || it.startsWith("chat/") }.forEach { refresh(it, 0) }
+        done()
+    }
 
     /** Shared response: in memory so going back is instant, optionally on disk so a cold start is too. */
     fun page(route: String): MutableStateFlow<Load> {

@@ -25,6 +25,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,7 +60,7 @@ fun Listen(room: Room, ask: () -> Unit, hear: (JSONObject) -> Unit) {
 
 @Composable
 fun ChatScreen() {
-    val core = Manify.core; val context = LocalContext.current; val me = whoAmI()
+    val core = Manify.core; val me = whoAmI()
     val signed by core.session.signed.collectAsState(); val self by core.me.collectAsState()
     val page = load(CHAT, 4_000)
     val room = remember { Room(core, "global") }; val lines = remember { Lines() }
@@ -67,10 +70,13 @@ fun ChatScreen() {
         val body = page.body ?: return@LaunchedEffect
         online = body.optInt("online_count"); lines.take(body.rows("messages").map { Remark.of(it) }.filter { it.id > 0 })
     }
-    val list = lines.list.mapNotNull { m -> val e = edits[m.id]?.takeIf { it.settled >= page.at }; if (e == null) m else e.now }
+    val out = core.blocked
+    val list = lines.list.mapNotNull { m -> val e = edits[m.id]?.takeIf { it.settled >= page.at }; if (e == null) m else e.now }.filter { it.by !in out }
+    val around = remember(list, me.id) { list.filter { it.by > 0 && it.by != me.id && !it.system }.distinctBy { it.by } }
     var held by remember { mutableStateOf<Remark?>(null) }
     var doomed by remember { mutableStateOf<Remark?>(null) }
     var answering by remember { mutableStateOf<Remark?>(null) }
+    var wrong by remember { mutableStateOf<Remark?>(null) }; var tray by remember { mutableStateOf(false) }
 
     Listen(room, { core.refresh(CHAT, 0) }) { e ->
         when (e.str("type")) {
@@ -91,7 +97,7 @@ fun ChatScreen() {
     val state = rememberLazyListState(); val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = Edge)) {
         Top("Obrolan") { if (online > 0) Note("$online online") }
-        Talked(list, lines, room, me.id, state, Modifier.weight(1f), { held = it }, { m, e -> feel(m, e) }) {
+        Talked(list, lines, room, me.id, state, Modifier.weight(1f), { held = it }, { m, e -> feel(m, e) }, handle = me.handle) {
             if (page.error != null) Trouble(page.error) { core.refresh(CHAT, 0) }
             else if (page.body == null) Waiting(Trays.rows) else Blank("Masih sepi", "Jadilah yang pertama menyapa.")
         }
@@ -105,7 +111,7 @@ fun ChatScreen() {
                 IconAction(Icons.Close, "Batal membalas", ink = c.onDone, size = 44.dp, glyph = 16.dp) { answering = null }
             }
         }
-        Composer(if (answering != null) "Tulis balasan" else "Tulis pesan", Modifier.padding(top = 6.dp, bottom = 10.dp), eager = answering != null, quick = true, typed = room::typed) { text, done ->
+        fun speak(text: String, done: (Boolean) -> Unit) {
             val to = answering; answering = null
             val body = json("room" to "global", "text" to text); to?.let { body.put("reply_to_id", it.id) }
             val own = Remark(0, me.id, self?.str("name").orEmpty().ifEmpty { "Kamu" }, text = text, at = System.currentTimeMillis(), plus = me.plus, parentName = to?.name.orEmpty(), quote = to?.text.orEmpty(), banner = self?.let { Backdrop.of(it) })
@@ -114,6 +120,11 @@ fun ChatScreen() {
                 lines.sent(temp, r.optJSONObject("message")?.let { Remark.of(it) }); done(true); core.refresh(CHAT, 0)
             }
         }
+        Composer(
+            if (answering != null) "Tulis balasan" else "Tulis pesan", Modifier.padding(top = 6.dp, bottom = 10.dp), eager = answering != null, quick = true, typed = room::typed, people = around,
+            extra = { IconAction(Icons.Sticker, "Stiker", color = c.tile, ink = c.link, size = 54.dp) { tray = true } }, send = ::speak,
+        )
+        if (tray) Stickers({ tray = false }) { id -> tray = false; speak(stickerCode(id)) {} }
     }
 
     held?.let { m ->
@@ -121,19 +132,32 @@ fun ChatScreen() {
         Ask(m.name, brief(m.text), close) {
             if (signed) Feelings(m.mine, inset, Modifier.fillMaxWidth().height(58.dp)) { close(); feel(m, it) }
             Quiet("Balas", Modifier.fillMaxWidth(), Icons.Reply, inset) { close(); if (signed) answering = m else core.say("Masuk dulu untuk membalas.") }
-            if (said(m.text) is Said.Words) Quiet("Salin teks", Modifier.fillMaxWidth(), Icons.Copy, inset) { close(); copy(context, m.text) }
+            Mine(m.text, close)
             if (m.by > 0 && m.by != me.id) Quiet("Lihat profil", Modifier.fillMaxWidth(), Icons.Person, inset) { close(); cards.show(m.by) }
+            if (m.by > 0 && m.by != me.id) Quiet("Laporkan", Modifier.fillMaxWidth(), Icons.Flag, inset) { close(); if (signed) wrong = m else core.say("Masuk dulu untuk melaporkan.") }
             if (me.mayRemove(m)) Quiet("Hapus pesan", Modifier.fillMaxWidth(), Icons.Trash, inset) { close(); doomed = m }
         }
     }
+    wrong?.let { m -> Report("Laporkan pesan ${m.name}", "Hanya tim Manify yang membaca laporanmu.", { wrong = null }) { why, failed -> complain("chat/messages/${m.id}", why, failed) { wrong = null } } }
     doomed?.let { m -> Remove("Hapus pesan ini?", { doomed = null }) { change(m, null, "chat/messages/${m.id}", "DELETE") } }
+}
+
+/** What anyone may take from a line: its words, or its sticker. */
+@Composable
+fun Mine(text: String, close: () -> Unit) {
+    val context = LocalContext.current; val store = Manify.core.store
+    when (val s = said(text)) {
+        is Said.Words -> Quiet("Salin teks", Modifier.fillMaxWidth(), Icons.Copy, inset) { close(); copy(context, text) }
+        is Said.Sticker -> if (s.id !in store.stickers.collectAsState().value) Quiet("Simpan stiker", Modifier.fillMaxWidth(), Icons.Sticker, inset) { close(); store.keepSticker(s.id); Manify.core.say("Stiker disimpan") }
+        else -> {}
+    }
 }
 
 /** A conversation, the newest line at the bottom and whoever is writing beneath it. New lines push the others up. */
 @Composable
 fun Talked(
     list: List<Remark>, lines: Lines, room: Room, me: Int, state: LazyListState, modifier: Modifier, hold: (Remark) -> Unit, feel: ((Remark, String) -> Unit)?,
-    seen: Boolean = false, earlier: (@Composable () -> Unit)? = null, empty: @Composable () -> Unit,
+    seen: Boolean = false, handle: String = "", earlier: (@Composable () -> Unit)? = null, empty: @Composable () -> Unit,
 ) {
     LazyColumn(modifier.fillMaxWidth(), state, PaddingValues(vertical = 10.dp), reverseLayout = true) {
         // Always there, so that the list rests on it and new lines appear above instead of below the edge
@@ -141,7 +165,7 @@ fun Talked(
         itemsIndexed(list, { _, m -> lines.key(m) }) { i, m ->
             Bubble(
                 m, m.by == me, first = list.getOrNull(i + 1).let { it == null || it.by != m.by || it.system }, last = list.getOrNull(i - 1).let { it == null || it.by != m.by || it.system },
-                fresh = lines.fresh(m), shown = { lines.shown(m) }, seen = seen && i == 0, { hold(m) }, feel?.let { f -> { e: String -> f(m, e) } },
+                fresh = lines.fresh(m), shown = { lines.shown(m) }, seen = seen && i == 0, handle = handle, { hold(m) }, feel?.let { f -> { e: String -> f(m, e) } },
             )
         }
         if (earlier != null) item("earlier") { earlier() }
@@ -151,7 +175,7 @@ fun Talked(
 
 /** Messages by the same person sit together: the name on top of the first, the picture beside the last. */
 @Composable
-private fun LazyItemScope.Bubble(m: Remark, mine: Boolean, first: Boolean, last: Boolean, fresh: Boolean, shown: () -> Unit, seen: Boolean, hold: () -> Unit, feel: ((String) -> Unit)?) {
+private fun LazyItemScope.Bubble(m: Remark, mine: Boolean, first: Boolean, last: Boolean, fresh: Boolean, shown: () -> Unit, seen: Boolean, handle: String, hold: () -> Unit, feel: ((String) -> Unit)?) {
     val what = remember(m.text) { said(m.text) }; val cards = LocalCards.current
     val slide = Modifier.animateItem(null, spring(.82f, 380f), tween(130))
     if (m.system || what is Said.Event) {
@@ -178,7 +202,14 @@ private fun LazyItemScope.Bubble(m: Remark, mine: Boolean, first: Boolean, last:
                             "${m.parentName}: ${brief(m.quote)}", Modifier.clip(RoundedCornerShape(10.dp)).background(if (light) Color.White.copy(.16f) else c.done).padding(horizontal = 10.dp, vertical = 6.dp),
                             style = Type.note, color = if (light) Color.White else c.onDone, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
-                        Text(what.text, color = if (light) Color.White else c.ink)
+                        val strong = if (light) Color.White else c.link; val self = if (light) Color.White.copy(.28f) else c.done
+                        val told = remember(what.text, handle, strong, self) {
+                            buildAnnotatedString {
+                                append(what.text)
+                                calls(what.text).forEach { (at, name) -> addStyle(SpanStyle(strong, fontWeight = FontWeight(700), background = if (name.equals(handle, true)) self else Color.Transparent), at.first, at.last + 1) }
+                            }
+                        }
+                        Text(told, color = if (light) Color.White else c.ink)
                         time(if (light) Color.White.copy(.85f) else c.mute)
                     }
                 }

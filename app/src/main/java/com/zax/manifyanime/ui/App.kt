@@ -148,6 +148,10 @@ fun App(activity: MainActivity) {
     val route = nav.top
     BackHandler(nav.stack.size > 1 || route.name != "home") { nav.back() }
 
+    // A notification was tapped: its anime opens on top of whatever was there.
+    val wanted by Manify.core.wanted.collectAsState()
+    LaunchedEffect(wanted) { if (wanted > 0) { nav.open("anime", "$wanted"); Manify.core.wanted.value = 0 } }
+
     val seen = remember { mutableSetOf<String>() }
     LaunchedEffect(route) {
         // Forget scroll positions of screens that have left the stack.
@@ -180,6 +184,7 @@ fun App(activity: MainActivity) {
         }
         gate.asking?.let { GuestAsk(it, gate) }
         KeepDialogs(keeper)
+        Following()
         if (cards.shown > 0) PersonCard(cards.shown, cards::close)
     }
 }
@@ -193,6 +198,8 @@ private fun Show(at: Route, activity: MainActivity) {
         "library" -> LibraryScreen(at.arg)
         "profile" -> ProfileScreen()
         "settings" -> SettingsScreen()
+        "blocked" -> BlockedScreen()
+        "reports" -> ReportsScreen()
         "edit" -> EditScreen()
         "anime" -> DetailScreen(at.arg.toIntOrNull() ?: 0, at.hero)
         "chat" -> ChatScreen()

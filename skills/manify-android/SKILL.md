@@ -34,3 +34,7 @@ People open as a card through `LocalCards`, from any picture drawn with `Face`. 
 The floating window is entered by Android itself from version 12 on, by `onUserLeaveHint` before that. Report the picture's true frame, never the page's, or Android covers the window with a blank card. Nothing but the picture may be drawn while `LocalAlone` is true.
 
 Emulator checks do not cover real accounts or two people in one room. Say so when reporting.
+
+News of new episodes comes from `NewsJob`, which asks `GET /manify/news` every four hours through Android's own job scheduler. There is no push service. `arrivals()` in `data/News.kt` decides what is news: an anime seen for the first time only sets its mark.
+
+A new version is offered once `scripts/rilis-manify.js` has been run on the server. Never use the server's `/app/version`: it belongs to the older KeiPlay app, which has another package name.

@@ -27,6 +27,8 @@ import com.zax.manifyanime.data.Anime
 import com.zax.manifyanime.data.Core
 import com.zax.manifyanime.data.Watch
 import com.zax.manifyanime.data.json
+import kotlinx.coroutines.launch
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -211,6 +213,11 @@ class JourneyTest {
         val first = look()
         return (1..6).any { pause(250); val next = look(); first.indices.count { first[it] != next[it] } > first.size / 12 }
     }
+    /** The last thing sent to an address. A tap takes a moment to become a request. */
+    private fun sent(path: String, ok: (JSONObject) -> Boolean = { true }): JSONObject {
+        val end = SystemClock.uptimeMillis() + 8_000
+        while (true) { fake.posted.lastOrNull { it.first == path && ok(it.second) }?.let { return it.second }; if (SystemClock.uptimeMillis() > end) lost("nothing was sent to $path"); pause(150) }
+    }
     private fun orientation(): Int { var o = 0; activity.onActivity { o = it.resources.configuration.orientation }; return o }
 
     @Test fun member() {
@@ -239,7 +246,8 @@ class JourneyTest {
         val from = time(); assertTrue("resumed near 2:11, was $from s", from in 128..175)
         pause(3000); val later = time(); assertTrue("time moves: $from then $later", later > from)
         use("Maju 10 detik"); assertTrue("ten seconds forward", time() >= later + 9)
-        swipe(.35); see("Animasinya makin rapi"); shot("19-player-comments", 2000)
+        scrollTo("Mirip dengan ini"); swipe(.2); shot("19a-player-similar", 2200); assertTrue("something similar is offered", Manify.core.page("anime/1971").value.body!!.getJSONObject("data").getJSONArray("similar_anime").length() > 0)
+        scrollTo("Animasinya makin rapi"); swipe(.1); shot("19-player-comments", 2000)
         assertTrue("a Plus banner moves", moves("Animasinya makin rapi")); assertFalse("no banner without Plus", moves("Lagu penutupnya"))
         tools.runOnMainSync { Manify.core.store.setMotion(false) }; pause(1500)
         assertFalse("the banner stands still when switched off", moves("Animasinya makin rapi"))
@@ -341,7 +349,6 @@ class JourneyTest {
     @Test fun talk() {
         assumeTrue(part == "talk" || part.isEmpty())
         start(signed = true, theme = "light")
-        fun sent(path: String) = fake.posted.lastOrNull { it.first == path }?.second ?: lost("nothing was sent to $path")
         tap("Lanjut episode 12"); playing(); scrollTo("Animasinya makin rapi"); swipe(.2); shot("70-comments", 2200)
         assertTrue("the picture of a Plus member moves", stirs(face("Sekar")))
         scrollTo("Lihat 2 balasan lainnya"); tap("Lihat 2 balasan lainnya"); scrollTo("sutradaranya"); see("Studio yang sama"); see("@sekar"); see("sutradaranya"); shot("71-thread", 900)
@@ -364,15 +371,21 @@ class JourneyTest {
         see("kirim kodenya").longClick(); shot("79-chat-options", 600); press("Cinta"); pause(900); assertEquals("❤️", sent("chat/messages/2/react").getString("emoji"))
         see("bikin diam").longClick(); tap("Balas"); see("Membalas Nara"); pause(700); shell("input text Oke"); pause(500); shot("79b-chat-answer", 300); press("Kirim"); pause(900)
         assertEquals(4, sent("chat/messages").getInt("reply_to_id"))
+        // An @ offers the people of the conversation, and a name becomes more than a word
+        tap("Tulis pesan"); pause(600); shell("input text @se"); label("Sebut Sekar"); shot("79c-calling", 500); press("Sebut Sekar"); shell("input text ikut"); pause(500); press("Kirim"); see("@sekar ikut"); assertEquals("@sekar ikut", sent("chat/messages") { "@" in it.getString("text") }.getString("text")); shot("79d-called", 700)
         if ("mInputShown=true" in shell("dumpsys input_method")) back()
         phone.findObjects(By.textContains("bawa camilan")).maxBy { it.visibleBounds.centerY() }.longClick(); tap("Hapus pesan"); tap("Hapus"); pause(900); assertTrue("chat/messages/3" in fake.removed)
+        // A sticker is kept from the chat and sent from the tray
+        label("Stiker", 20_000); phone.findObjects(By.desc("Stiker")).minBy { it.visibleBounds.centerY() }.longClick(); shot("79e-sticker-options", 600); tap("Simpan stiker"); assertEquals(listOf(FakeTransport.STICKER), Manify.core.store.stickers.value)
+        phone.findObjects(By.desc("Stiker")).maxBy { it.visibleBounds.centerY() }.click(); see("Ketuk untuk mengirim"); shot("79f-sticker-tray", 1800)
+        press("Kirim stiker"); assertEquals("[STICKER_U:${FakeTransport.STICKER}]", sent("chat/messages") { "STICKER" in it.getString("text") }.getString("text")); shot("79g-sticker-sent", 1500)
+        see("bikin diam").longClick(); tap("Laporkan"); tap("Spam atau promosi"); tap("Kirim laporan"); see("Laporan terkirim"); assertEquals("Spam atau promosi", sent("chat/messages/4/report").getString("reason"))
     }
 
     /** Friends, cards, private messages and the ranks, with everything in them that moves. */
     @Test fun social() {
         assumeTrue(part == "social" || part.isEmpty())
         start(signed = true, theme = "light")
-        fun sent(path: String) = fake.posted.lastOrNull { it.first == path }?.second ?: lost("nothing was sent to $path")
         fun until(what: String, ok: () -> Boolean) { val end = SystemClock.uptimeMillis() + 10_000; while (!ok()) { if (SystemClock.uptimeMillis() > end) lost(what); pause(150) } }
         fun hideKeyboard() { if ("mInputShown=true" in shell("dumpsys input_method")) back() }
         tab("Profil"); see("2.760 EXP"); see("Teman, 1 permintaan"); see("2 pesan baru"); shot("90-profile", 1500)
@@ -403,6 +416,10 @@ class JourneyTest {
         tools.runOnMainSync { Manify.core.store.setTheme("dark") }; fake.types("global", 2); fake.types("global", 4); shot("99d-night-chat", 900); back()
         shot("99e-night-profile", 900); tap("Peringkat"); see("Level 15"); shot("99f-night-ranks", 2200); tap("Arga"); see("Kirim pesan"); shot("99g-night-card", 1500); tap("Kirim pesan"); see("Siap"); shot("99h-night-direct", 1500); back(); back()
         tap("Teman"); see("3 teman"); shot("99i-night-friends", 1500)
+        // Someone is shut out: no friend any more, nothing of theirs on screen, and it can be undone
+        tools.runOnMainSync { Manify.core.store.setTheme("light") }; tap("Nara"); tap("Blokir"); see("tidak diberi tahu"); shot("99j-block", 700); phone.findObjects(By.text("Blokir")).maxBy { it.visibleBounds.centerY() }.click()
+        see("2 teman"); sent("users/4/block"); back(); tap("Obrolan"); see("kirim kodenya"); assertFalse("their words are gone", phone.hasObject(By.textContains("bikin diam"))); shot("99k-chat-without", 900); back()
+        tap("Pengaturan"); scrollTo("1 orang diblokir"); shot("99l-settings", 700); tap("1 orang diblokir"); see("Nara"); shot("99m-blocked", 700); tap("Buka blokir"); see("Tidak ada yang diblokir"); back(); back()
     }
 
     /** The video comes along: in a window on other pages, and floating outside the app, always as a picture and nothing else. Then it is kept on the phone. */
@@ -415,9 +432,13 @@ class JourneyTest {
             phone.pressHome()
             // A slow emulator takes its time to turn the home screen upright
             fun window() = tools.uiAutomation.windows.firstOrNull { it.isInPictureInPictureMode }
-            val end = SystemClock.uptimeMillis() + 45_000; while (window() == null && SystemClock.uptimeMillis() < end) pause(500)
+            // The app's own account of where it floats, for when the list of windows leaves it out
+            fun pinned(): Rect? { var r: Rect? = null; activity.onActivity { a -> if (a.floating.value) { val at = IntArray(2); val v = a.window.decorView; v.getLocationOnScreen(at); r = Rect(at[0], at[1], at[0] + v.width, at[1] + v.height) } }; return r }
+            val end = SystemClock.uptimeMillis() + 15_000; while (window() == null && SystemClock.uptimeMillis() < end) pause(500)
             pause(3000)
-            val w = window() ?: lost("$what: nothing floats; ${activity.state}, " + shell("dumpsys activity activities").lines().filter { "manifyanime" in it && ("Hist" in it || "Task{" in it) }.joinToString { it.trim().take(120) })
+            val there = window(); val stands = if (there == null) pinned() else null
+            if (stands != null) { shot(picture, 200); assertTrue("$what: the picture runs", stirs(stands)); shell("am start -n com.zax.manifyanime/.MainActivity"); pause(2600); return }
+            val w = there ?: lost("$what: nothing floats; ${activity.state}, " + shell("dumpsys activity activities").lines().filter { "manifyanime" in it && ("Hist" in it || "Task{" in it) }.joinToString { it.trim().take(120) })
             val box = Rect().also(w::getBoundsInScreen); shot(picture, 200)
             assertTrue("$what: the picture runs", stirs(box))
             val words = texts(w.root); assertTrue("$what: only the picture comes along, not $words", words.isEmpty())
@@ -450,6 +471,24 @@ class JourneyTest {
         leave(); tools.runOnMainSync { Manify.core.store.run { record(history.value.first { it.episode == 19_710_012 }.copy(seconds = 20, length = 300, updated = System.currentTimeMillis())) } } // within the shorter film
         tab("Koleksi"); tap("Unduhan 1"); see("Episode 12, "); shot("69c-collection", 900); tap(frieren); playing(); assertEquals("nothing was asked of the server", asked, fake.posted.count { it.first == "streams" })
         leave(); press("Hapus unduhan $frieren episode 12"); tap("Hapus"); see("Belum ada unduhan"); pause(1500); assertFalse("the file is gone too", "Episode 12" in shell("find /sdcard/Download/ManifyAnime -type f"))
+    }
+
+    /** News of a new episode and of a new version, and what only the team sees. */
+    @Test fun telling() {
+        assumeTrue(part == "telling" || part.isEmpty())
+        fun desk() = shell("dumpsys notification --noredact")
+        start(signed = true, theme = "light")
+        fun look() { var done = false; Manify.core.scope.launch { News.look(context, Manify.core); done = true }; val end = SystemClock.uptimeMillis() + 15_000; while (!done && SystemClock.uptimeMillis() < end) pause(150); assertTrue("it looked", done) }
+        look(); assertFalse("what was there all along is no news", "sudah bisa ditonton" in desk())
+        fake.newest[1971] = 29; look(); pause(1500); assertTrue("a new one is", "Episode 29 sudah bisa ditonton" in desk())
+        phone.openNotification(); see("Episode 29 sudah bisa ditonton"); shot("10a-news", 1500); tap("Episode 29 sudah bisa ditonton"); see("skor"); see("Lanjut episode 12"); shot("10b-from-news", 1500)
+        look(); tab("Profil"); tap("Pengaturan"); scrollTo("Kabar episode baru"); shot("10c-settings", 700); tap("Kabar episode baru"); assertFalse(Manify.core.store.news.value); tap("Kabar episode baru"); assertTrue(Manify.core.store.news.value)
+        scrollTo("Sudah yang terbaru")
+        fake.release = json("version_code" to 999, "version_name" to "9.9.9", "notes" to "Contoh catatan untuk tes.", "download_url" to "https://api-anime.zax.biz.id/keiplay/v1/storage/manify/Manify-Anime-9.9.9.apk", "size_bytes" to 3_300_000)
+        tap("Periksa"); see("Versi 9.9.9 sudah ada"); shot("10d-version", 700); back()
+        tab("Beranda"); repeat(6) { swipe(-.5) }; see("Versi 9.9.9 sudah ada"); shot("10e-update", 1500); tap("Nanti"); assertTrue("put off", phone.wait(Until.gone(By.textContains("Versi 9.9.9")), 5000))
+        fake.role = "developer"; tools.runOnMainSync { Manify.core.refresh("auth/me", 0) }; tab("Profil"); scrollTo("2 laporan menunggu"); shot("10f-staff", 700); tap("2 laporan menunggu"); see("Beli pulsa"); see("Ternyata dia selamat"); shot("10g-reports", 1200)
+        under("Beli pulsa", "Hapus pesan").click(); tap("Hapus"); assertEquals("delete", sent("devcp/chat-reports/1").getString("action"))
     }
 
     /** No connection at first start: the app says so, and fills itself in once there is one. */

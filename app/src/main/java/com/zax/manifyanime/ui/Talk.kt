@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -29,8 +30,9 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -48,7 +50,7 @@ fun whoAmI(): Me {
     val signed by Manify.core.session.signed.collectAsState()
     if (!signed) return Me()
     val u = load("auth/me", 300_000).body?.optJSONObject("data")
-    return remember(u) { if (u == null) Me() else Me(u.optInt("id"), u.str("role"), u.flag("is_premium")) }
+    return remember(u) { if (u == null) Me() else Me(u.optInt("id"), u.str("role"), u.flag("is_premium"), u.str("username").substringBefore('#')) }
 }
 
 fun copy(context: Context, text: String) {
@@ -67,28 +69,43 @@ fun Name(m: Remark, color: Color) = Row(horizontalArrangement = Arrangement.spac
 /**
  * Writes one line, or offers to sign in. An [eager] one opens the keyboard at once and can be put away again.
  * A [quick] one is for conversations: the field is free again at once and the keyboard stays.
+ * After an @ it offers the [people] of the conversation who can be called.
  */
 @Composable
 fun Composer(
     hint: String, modifier: Modifier = Modifier, eager: Boolean = false, cancel: (() -> Unit)? = null, quick: Boolean = false, typed: (String) -> Unit = {},
-    extra: @Composable RowScope.() -> Unit = {}, send: (String, (Boolean) -> Unit) -> Unit,
+    people: List<Remark> = emptyList(), extra: @Composable RowScope.() -> Unit = {}, send: (String, (Boolean) -> Unit) -> Unit,
 ) {
     val core = Manify.core; val context = LocalContext.current; val focus = LocalFocusManager.current
     val signed by core.session.signed.collectAsState()
     if (!signed) { Quiet("Masuk untuk ikut ngobrol", modifier.fillMaxWidth(), Icons.Person) { core.session.login(context) }; return }
-    var text by rememberSaveable { mutableStateOf("") }
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    val text = field.text
+    fun write(s: String) { field = TextFieldValue(s, TextRange(s.length)) }
     var busy by remember { mutableStateOf(false) }
     val asked = remember { FocusRequester() }
     LaunchedEffect(eager) { if (eager) runCatching { asked.requestFocus() } }
     val submit = {
         val clean = text.trim()
         if (clean.isNotEmpty() && !busy) {
-            if (quick) { text = ""; typed(""); send(clean) { ok -> if (!ok && text.isEmpty()) text = clean } }
-            else { busy = true; send(clean) { ok -> busy = false; if (ok) { text = ""; focus.clearFocus() } } }
+            if (quick) { write(""); typed(""); send(clean) { ok -> if (!ok && field.text.isEmpty()) write(clean) } }
+            else { busy = true; send(clean) { ok -> busy = false; if (ok) { write(""); focus.clearFocus() } } }
+        }
+    }
+    val part = if (people.isEmpty() || !field.selection.collapsed) null else calling(text, field.selection.start)
+    val offered = if (part == null) emptyList() else people.filter { callable(it.handle) && (it.handle.startsWith(part, true) || it.name.startsWith(part, true)) }.take(8)
+    if (offered.isNotEmpty() && part != null) LazyRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(offered, { it.by }) { p ->
+            Row(
+                Modifier.press("Sebut ${p.name}") {
+                    val at = field.selection.start; val head = text.take(at - part.length) + p.handle + " "
+                    field = TextFieldValue((head + text.drop(at).trimStart()).take(1000), TextRange(head.length.coerceAtMost(1000))); typed(field.text)
+                }.background(c.done).padding(start = 7.dp, end = 15.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+            ) { Avatar(p.avatar, p.name, 32.dp, plus = p.plus); Text("@${p.handle}", style = Type.strong, color = c.onDone, maxLines = 1) }
         }
     }
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(Gap), Alignment.Bottom) {
-        Field(text, { text = it.take(1000); typed(text) }, hint, Modifier.weight(1f).focusRequester(asked), lines = 4, ime = ImeAction.Default, caps = KeyboardCapitalization.Sentences)
+        Field(field, { now -> val s = now.text.take(1000); val moved = s != field.text; field = if (s.length == now.text.length) now else TextFieldValue(s, TextRange(s.length)); if (moved) typed(s) }, hint, Modifier.weight(1f).focusRequester(asked), lines = 4, caps = KeyboardCapitalization.Sentences)
         extra()
         if (cancel != null) IconAction(Icons.Close, "Batal membalas", color = c.tile, ink = c.mute, size = 54.dp, glyph = 18.dp, onClick = cancel)
         val ready = text.isNotBlank() && !busy
@@ -100,7 +117,7 @@ fun Composer(
 @Stable
 class Talk(val path: String, val episode: Int) {
     var list by mutableStateOf<List<Remark>?>(null); private set
-    val threads by derivedStateOf { threads(list.orEmpty()) }
+    val threads by derivedStateOf { val out = core.blocked; threads(list.orEmpty().filter { it.by !in out }) }
     /** The comment being answered, and the threads that are spread out in full. */
     var answering by mutableStateOf<Remark?>(null)
     val spread = mutableStateListOf<Long>()
@@ -243,9 +260,13 @@ private fun Comment(m: Remark, t: Talk, answer: Boolean = false, mention: Boolea
             if (m.by != me.id) Quiet("Laporkan", Modifier.fillMaxWidth(), Icons.Flag, inset) { close(); member("melaporkan") { asking = "report" } }
         }
         "remove" -> Remove("Hapus komentar ini?", close) { t.remove(m) }
-        "report" -> Report(m, t, close)
+        "report" -> Report("Laporkan komentar ${m.name}", "Hanya tim Manify yang membaca laporanmu.", close) { why, failed -> t.report(m, why, failed, close) }
     }
 }
+
+/** Sends a report about one line of a conversation. */
+fun complain(route: String, reason: String, failed: () -> Unit, done: () -> Unit) =
+    Manify.core.act("$route/report", json("reason" to reason), failed = failed) { Manify.core.say("Laporan terkirim. Terima kasih sudah memberi tahu."); done() }
 
 /** A last question before something is gone for everyone. */
 @Composable
@@ -257,9 +278,9 @@ fun Remove(title: String, close: () -> Unit, go: () -> Unit) = Ask(title, "Hilan
 private val reasons = listOf("Spam atau promosi", "Kata kasar atau ujaran kebencian", "Spoiler tanpa tanda", "Konten tidak pantas")
 
 @Composable
-private fun Report(m: Remark, t: Talk, close: () -> Unit) {
-    var why by rememberSaveable { mutableStateOf("") }; var note by rememberSaveable { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
-    Ask("Laporkan komentar ${m.name}", "Hanya tim Manify yang membaca laporanmu.", close) {
+fun Report(title: String, note: String, close: () -> Unit, send: (reason: String, failed: () -> Unit) -> Unit) {
+    var why by rememberSaveable { mutableStateOf("") }; var more by rememberSaveable { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
+    Ask(title, note, close) {
         reasons.forEach { r ->
             val on = r == why
             Row(Modifier.fillMaxWidth().press { why = r }.background(if (on) c.azure else inset).heightIn(min = 50.dp).padding(horizontal = 18.dp).semantics { role = Role.RadioButton; selected = on }, verticalAlignment = Alignment.CenterVertically) {
@@ -267,10 +288,10 @@ private fun Report(m: Remark, t: Talk, close: () -> Unit) {
                 if (on) Glyph(Icons.Check, 20.dp, tint = Color.White)
             }
         }
-        Field(note, { note = it.take(200) }, "Catatan, kalau perlu", Modifier.fillMaxWidth(), ground = inset, lines = 3, caps = KeyboardCapitalization.Sentences)
+        Field(more, { more = it.take(200) }, "Catatan, kalau perlu", Modifier.fillMaxWidth(), ground = inset, lines = 3, caps = KeyboardCapitalization.Sentences)
         Action(if (busy) "Mengirim" else "Kirim laporan", Modifier.fillMaxWidth(), Icons.Flag, enabled = why.isNotEmpty() && !busy) {
             busy = true
-            t.report(m, why + if (note.isBlank()) "" else ": ${note.trim()}", { busy = false }, close)
+            send(why + if (more.isBlank()) "" else ": ${more.trim()}") { busy = false }
         }
         Text("Batal", Modifier.fillMaxWidth().press(action = close).padding(14.dp), style = Type.strong, color = c.mute, textAlign = TextAlign.Center)
     }

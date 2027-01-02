@@ -105,13 +105,19 @@ private fun Member() {
         Tile { Figure(number(u.optInt("total_anime_watched")), "anime") }
         Tile { Figure(if (minutes >= 60) number(minutes / 60) else "$minutes", if (minutes >= 60) "jam" else "menit") }
     }
-    Backdrop.of(u)?.let { back ->
-        Tile(Modifier.fillMaxWidth().padding(top = Gap), c.deep, Color.White) {
-            Banner(back)
-            Column(Modifier.heightIn(min = 124.dp).padding(16.dp), Arrangement.spacedBy(6.dp)) { Text("Latar komentarmu", style = Type.item); Text("Terlihat oleh semua orang di komentar dan obrolan.", style = Type.note) }
-        }
+    val staff = u.str("role") in listOf("admin", "developer")
+    if (u.flag("is_premium") || staff) BannerTile(u)
+    if (staff) { Waiters(); PlusLedger() }
+}
+
+/** Staff only: how many reports are waiting. */
+@Composable
+private fun Waiters() {
+    val nav = LocalNav.current
+    val open = (load(COMPLAINTS, 60_000).body?.rows()?.size ?: 0) + (load(REMARK_COMPLAINTS, 60_000).body?.rows("comment_reports")?.count { !it.flag("is_comment_deleted") } ?: 0)
+    Tile(Modifier.fillMaxWidth().padding(top = Gap), if (open > 0) c.done else c.tile, onClick = { nav.open("reports") }) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Glyph(Icons.Flag, 24.dp, tint = c.link); Text(if (open > 0) "$open laporan menunggu" else "Laporan", Modifier.weight(1f), style = Type.strong); Glyph(Icons.Forward, 18.dp, tint = c.mute) }
     }
-    if (u.str("role") in listOf("admin", "developer")) PlusLedger()
 }
 
 /** Staff only: records a paid Plus purchase after a second look. The server checks the role again. */

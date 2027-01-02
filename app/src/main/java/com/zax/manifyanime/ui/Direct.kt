@@ -45,6 +45,9 @@ fun Badge(count: Int, modifier: Modifier = Modifier) {
     }
 }
 
+/** Someone answered or called this person elsewhere. The line brings that news too. */
+private fun told(e: JSONObject) { if (e.str("type") == "user_notification" && e.str("title").isNotEmpty()) Manify.core.say(e.str("title")) }
+
 /** Private conversations, the latest first. */
 @Composable
 fun InboxScreen() {
@@ -55,7 +58,7 @@ fun InboxScreen() {
     val list = remember(page.body) { page.body?.rows("conversations").orEmpty().map { Conversation.of(it) }.filter { it.who.id > 0 }.sortedByDescending { it.at } }
     // The server sends private messages down any open line of their reader
     val room = remember { Room(core, "inbox") }
-    Listen(room, { core.refresh(INBOX, 0) }) { if (it.str("type") == "new_dm") core.refresh(INBOX, 0) }
+    Listen(room, { core.refresh(INBOX, 0) }) { if (it.str("type") == "new_dm") core.refresh(INBOX, 0) else told(it) }
     Refreshable(page.busy && page.body != null, { core.refresh(INBOX, 0) }) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
             item("top") { Top("Pesan") { IconAction(Icons.Befriend, "Teman", color = c.tile) { nav.open("friends") } } }
@@ -83,13 +86,14 @@ fun InboxScreen() {
 /** A private conversation with one person. */
 @Composable
 fun DirectScreen(arg: String) {
-    val core = Manify.core; val nav = LocalNav.current; val context = LocalContext.current; val cards = LocalCards.current; val me = whoAmI(); val self by core.me.collectAsState()
+    val core = Manify.core; val nav = LocalNav.current; val cards = LocalCards.current; val me = whoAmI(); val self by core.me.collectAsState()
     val p = remember(arg) { Person.of(runCatching { JSONObject(arg) }.getOrDefault(JSONObject())) }
     val route = "messages/direct?user_id=${p.id}"; val page = load(route, 0)
     val lines = remember(p.id) { Lines() }; val room = remember(p.id, me.id) { Room(core, roomOf(me.id, p.id)) }
     LaunchedEffect(page.body) { page.body?.let { b -> lines.take(b.rows("messages").map { Remark.direct(it) }.filter { it.id > 0 }) } }
     val presence = if (p.id == Person.DESK) null else load("users/${p.id}/presence", 15_000).body?.optJSONObject("data")
     if (me.signed) Listen(room, { core.refresh(route, 0); core.refresh("users/${p.id}/presence", 10_000) }) { e ->
+        told(e)
         val m = e.takeIf { it.str("type") == "new_dm" }?.optJSONObject("data")?.let { Remark.direct(it) }
         // The line carries every private message, also those of other conversations
         if (m != null && m.id > 0 && e.optJSONObject("data")?.let { roomOf(it.optInt("sender_id"), it.optInt("receiver_id")) } == room.name) {
@@ -99,7 +103,7 @@ fun DirectScreen(arg: String) {
     }
     DisposableEffect(Unit) { onDispose { core.refresh(INBOX, 0) } }
     val state = rememberLazyListState(); val scope = rememberCoroutineScope()
-    var held by remember { mutableStateOf<Remark?>(null) }; var older by remember { mutableIntStateOf(0) }
+    var held by remember { mutableStateOf<Remark?>(null) }; var wrong by remember { mutableStateOf<Remark?>(null) }; var older by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = Edge)) {
         Row(Modifier.fillMaxWidth().windowInsetsPadding(topEdge).padding(top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             IconAction(Icons.Back, "Kembali", color = c.tile) { nav.back() }
@@ -125,10 +129,23 @@ fun DirectScreen(arg: String) {
             if (page.error != null) Trouble(page.error) { core.refresh(route, 0) } else if (page.body == null) Waiting(Trays.rows)
             else Blank("Mulai percakapan", if (p.id == Person.DESK) "Tim Manify membaca pesan di sini." else "Hanya kamu dan ${p.name} yang bisa membacanya di aplikasi.")
         }
-        Composer("Tulis pesan", Modifier.padding(top = 6.dp, bottom = 10.dp), quick = true, typed = room::typed) { text, done ->
+        var tray by remember { mutableStateOf(false) }
+        fun speak(text: String, done: (Boolean) -> Unit) {
             val temp = lines.send(Remark(0, me.id, self?.str("name").orEmpty().ifEmpty { "Kamu" }, text = text, at = System.currentTimeMillis())); scope.launch { state.animateScrollToItem(0) }
             core.act("messages/direct", json("receiver_id" to p.id, "text" to text), failed = { lines.sent(temp, null); done(false) }) { r -> lines.sent(temp, r.optJSONObject("data")?.let { Remark.direct(it) }); done(true) }
         }
+        if (p.id in core.blocked) Quiet("Buka blokir untuk mengirim pesan", Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp), Icons.Block) { core.block(p.id, p.name, false) }
+        else Composer(
+            "Tulis pesan", Modifier.padding(top = 6.dp, bottom = 10.dp), quick = true, typed = room::typed,
+            extra = { IconAction(Icons.Sticker, "Stiker", color = c.tile, ink = c.link, size = 54.dp) { tray = true } }, send = ::speak,
+        )
+        if (tray) Stickers({ tray = false }) { id -> tray = false; speak(stickerCode(id)) {} }
     }
-    held?.let { m -> Ask(m.name, brief(m.text), { held = null }) { Quiet("Salin teks", Modifier.fillMaxWidth(), Icons.Copy, inset) { held = null; copy(context, m.text) } } }
+    held?.let { m ->
+        Ask(m.name, brief(m.text), { held = null }) {
+            Mine(m.text) { held = null }
+            if (m.by != me.id && p.id != Person.DESK) Quiet("Laporkan", Modifier.fillMaxWidth(), Icons.Flag, inset) { held = null; wrong = m }
+        }
+    }
+    wrong?.let { m -> Report("Laporkan pesan ${m.name}", "Isi pesan ini ikut dikirim supaya tim Manify bisa meninjaunya. Pesan lainnya tidak.", { wrong = null }) { why, failed -> complain("messages/direct/${m.id}", why, failed) { wrong = null } } }
 }

@@ -79,6 +79,8 @@ object Trays {
     val ranks = listOf(Cell(0, 0, 2, 2), Cell(2, 0, 2, 1), Cell(2, 1, 2, 1))
     val lead = listOf(Cell(0, 0, 4, 3))
     val links = listOf(Cell(0, 0, 2, 1), Cell(2, 0, 2, 1))
+    /** Edit, leave, and who is blocked. */
+    val account = listOf(Cell(0, 0, 2, 1), Cell(2, 0, 2, 1), Cell(0, 1, 4, 1))
     val trio = listOf(Cell(0, 0, 2, 1), Cell(2, 0, 1, 1), Cell(3, 0, 1, 1))
     /** What is chosen, then the four it is chosen from. */
     val choice = listOf(Cell(0, 0, 2, 2), Cell(2, 0, 1, 1), Cell(3, 0, 1, 1), Cell(2, 1, 1, 1), Cell(3, 1, 1, 1))
@@ -88,7 +90,7 @@ object Trays {
     val rows = listOf(Cell(0, 0, 4, 1), Cell(0, 1, 4, 1), Cell(0, 2, 4, 1))
     val all = mapOf(
         "today" to today, "left" to left, "right" to right, "podium" to podium, "pair" to pair, "detail" to detail, "player" to player,
-        "profile" to profile, "ranks" to ranks, "lead" to lead, "links" to links, "trio" to trio, "choice" to choice, "middle" to middle, "people" to people, "rows" to rows,
+        "profile" to profile, "ranks" to ranks, "lead" to lead, "links" to links, "account" to account, "trio" to trio, "choice" to choice, "middle" to middle, "people" to people, "rows" to rows,
     )
 }
 
