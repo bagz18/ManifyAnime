@@ -415,7 +415,7 @@ class JourneyTest {
             phone.pressHome()
             // A slow emulator takes its time to turn the home screen upright
             fun window() = tools.uiAutomation.windows.firstOrNull { it.isInPictureInPictureMode }
-            val end = SystemClock.uptimeMillis() + 20_000; while (window() == null && SystemClock.uptimeMillis() < end) pause(500)
+            val end = SystemClock.uptimeMillis() + 45_000; while (window() == null && SystemClock.uptimeMillis() < end) pause(500)
             pause(3000)
             val w = window() ?: lost("$what: nothing floats; ${activity.state}, " + shell("dumpsys activity activities").lines().filter { "manifyanime" in it && ("Hist" in it || "Task{" in it) }.joinToString { it.trim().take(120) })
             val box = Rect().also(w::getBoundsInScreen); shot(picture, 200)
@@ -471,7 +471,7 @@ class JourneyTest {
             shot("$tag-1home", 2500); swipe(.6); swipe(.4); shot("$tag-2home", 1800); tab("Jadwal"); shot("$tag-3schedule", 1500)
             tab("Beranda"); repeat(5) { swipe(-.5) }; tap("Lanjut episode 12"); playing(); shot("$tag-5player", 1000); back(); shot("$tag-7window", 900); press("Tutup video")
             tab("Koleksi"); tap(frieren); see("skor"); shot("$tag-4detail", 1800); tab("Profil"); shot("$tag-6profile", 1200); tap("Pengaturan"); shot("$tag-8settings", 1200); swipe(.6); shot("$tag-9settings"); back()
-            tap("Peringkat"); see("Level 31"); shot("$tag-aranks", 2200); tap("Arga"); see("Kirim pesan"); shot("$tag-bcard", 1500); back(); back(); tap("Teman, 1 permintaan"); see("Ingin berteman"); shot("$tag-cfriends", 1500); tab("Beranda")
+            scrollTo("Peringkat"); tap("Peringkat"); see("Level 31"); shot("$tag-aranks", 2200); tap("Arga"); see("Kirim pesan"); shot("$tag-bcard", 1500); back(); back(); scrollTo("Teman, 1 permintaan"); tap("Teman, 1 permintaan"); see("Ingin berteman"); shot("$tag-cfriends", 1500); tab("Beranda")
         }
         try {
             shell("wm size 720x1280"); shell("wm density 320"); pause(2000)
