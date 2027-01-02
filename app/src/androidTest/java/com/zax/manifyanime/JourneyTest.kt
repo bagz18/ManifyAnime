@@ -377,7 +377,7 @@ class JourneyTest {
         see("bikin diam").longClick(); tap("Balas"); see("Membalas Nara"); pause(700); shell("input text Oke"); pause(500); shot("79b-chat-answer", 300); press("Kirim"); pause(900)
         assertEquals(4, sent("chat/messages").getInt("reply_to_id"))
         // An @ offers the people of the conversation, and a name becomes more than a word
-        tap("Tulis pesan"); pause(600); shell("input text @se"); label("Sebut Sekar"); shot("79c-calling", 500); press("Sebut Sekar"); shell("input text ikut"); pause(500); press("Kirim"); see("@sekar ikut"); assertEquals("@sekar ikut", sent("chat/messages") { "@" in it.getString("text") }.getString("text")); shot("79d-called", 700)
+        tap("Tulis pesan"); pause(600); shell("input text @se"); see("@sekar"); shot("79c-calling", 500); tap("@sekar"); shell("input text ikut"); pause(500); press("Kirim"); see("@sekar ikut"); assertEquals("@sekar ikut", sent("chat/messages") { "@" in it.getString("text") }.getString("text")); shot("79d-called", 700)
         if ("mInputShown=true" in shell("dumpsys input_method")) back()
         phone.findObjects(By.textContains("bawa camilan")).maxBy { it.visibleBounds.centerY() }.longClick(); tap("Hapus pesan"); tap("Hapus"); pause(900); assertTrue("chat/messages/3" in fake.removed)
         // A sticker is kept from the chat and sent from the tray
