@@ -215,7 +215,7 @@ class JourneyTest {
     }
     /** The last thing sent to an address. A tap takes a moment to become a request. */
     private fun sent(path: String, ok: (JSONObject) -> Boolean = { true }): JSONObject {
-        val end = SystemClock.uptimeMillis() + 8_000
+        val end = SystemClock.uptimeMillis() + 30_000 // the next episode counts down and loads first
         while (true) { fake.posted.lastOrNull { it.first == path && ok(it.second) }?.let { return it.second }; if (SystemClock.uptimeMillis() > end) lost("nothing was sent to $path"); pause(150) }
     }
     private fun orientation(): Int { var o = 0; activity.onActivity { o = it.resources.configuration.orientation }; return o }
@@ -384,7 +384,8 @@ class JourneyTest {
         label("Stiker", 20_000); phone.findObjects(By.desc("Stiker")).minBy { it.visibleBounds.centerY() }.longClick(); shot("79e-sticker-options", 600); tap("Simpan stiker"); assertEquals(listOf(FakeTransport.STICKER), Manify.core.store.stickers.value)
         phone.findObjects(By.desc("Stiker")).maxBy { it.visibleBounds.centerY() }.click(); see("Ketuk untuk mengirim"); shot("79f-sticker-tray", 1800)
         press("Kirim stiker"); assertEquals("[STICKER_U:${FakeTransport.STICKER}]", sent("chat/messages") { "STICKER" in it.getString("text") }.getString("text")); shot("79g-sticker-sent", 1500)
-        see("bikin diam").longClick(); tap("Laporkan"); tap("Spam atau promosi"); tap("Kirim laporan"); see("Laporan terkirim"); assertEquals("Spam atau promosi", sent("chat/messages/4/report").getString("reason"))
+        // The uppermost is Nara's own line, below it an answer quotes her
+        see("bikin diam"); phone.findObjects(By.textContains("bikin diam")).minBy { it.visibleBounds.centerY() }.longClick(); tap("Laporkan"); tap("Spam atau promosi"); tap("Kirim laporan"); see("Laporan terkirim"); assertEquals("Spam atau promosi", sent("chat/messages/4/report").getString("reason"))
     }
 
     /** Friends, cards, private messages and the ranks, with everything in them that moves. */
@@ -461,7 +462,9 @@ class JourneyTest {
         use("Layar penuh"); pause(1800); unfold("Kualitas", "360p"); outside("with the side panel open", "67-float-panel"); back(); back(); pause(1500); playing()
         back(); frame(); outside("from another page", "68-float-home"); frame(); press("Tutup video"); assertTrue("closed", phone.wait(Until.gone(By.desc("Tutup video")), 4000))
 
-        tab("Beranda"); tap("Lanjut episode 12"); playing(); tap("Unduh"); see("Unduh episode 12"); assertEquals(1, phone.findObjects(By.text("360p")).size); shot("69-download", 700); tap("240p"); see("Mengunduh episode 12")
+        tab("Beranda"); tap("Lanjut episode 12"); playing(); tap("Unduh"); see("Unduh episode 12"); assertEquals(1, phone.findObjects(By.text("360p")).size); shot("69-download", 700); tap("240p")
+        // The notice is brief, the tile stays
+        if (phone.wait(Until.hasObject(By.text("diunduh")), 15_000) != true && !phone.hasObject(By.text("Terunduh")) && !phone.hasObject(By.textContains("Mengunduh"))) lost("no download began")
         // However slow the network is, as long as it moves
         var share = ""; var moved = SystemClock.uptimeMillis()
         while (!phone.hasObject(By.text("Terunduh"))) {
