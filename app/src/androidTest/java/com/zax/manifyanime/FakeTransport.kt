@@ -22,8 +22,14 @@ class FakeTransport(private val context: Context) : Transport, Wire {
     private var hostFrom = 300_000L; private var hostSince = 0L; private var hostState = "playing"
     fun host(state: String, at: Long = hostAt()) { hostFrom = at; hostSince = SystemClock.elapsedRealtime(); hostState = state }
     fun hostAt() = hostFrom + if (hostState == "playing" && hostSince > 0) SystemClock.elapsedRealtime() - hostSince else 0
+    /** The episode the host of the other room is at. */
+    @Volatile var hostEpisode = 5
+    /** The room opened from this phone. Like on the server, it is where its host last said it was, and runs on from there. */
+    private var own: JSONObject? = null; private var ownSince = 0L
+    private fun ownRoom() = JSONObject(own!!.toString()).apply { if (optString("playback_state") == "playing") put("position_ms", optLong("position_ms") + SystemClock.elapsedRealtime() - ownSince) }
+    private fun steer(b: JSONObject) { val o = own ?: JSONObject(); b.keys().forEach { o.put(it, b.get(it)) }; o.put("playback_state", if (b.optString("action") == "pause") "paused" else "playing"); own = o; ownSince = SystemClock.elapsedRealtime() }
     private fun party() = json("anime_id" to 824, "anime_title" to "One Piece", "poster_url" to "https://api-anime.zax.biz.id/keiplay/v1/storage/posters/one-piece-OreGjicNb0Fh.webp",
-        "episode_id" to 8_240_005, "episode_number" to 5, "is_host" to false, "playback_state" to hostState, "position_ms" to hostAt())
+        "episode_id" to 8_240_000 + hostEpisode, "episode_number" to hostEpisode, "is_host" to false, "playback_state" to hostState, "position_ms" to hostAt())
     private val files = HashMap<String, JSONObject>()
     private fun asset(name: String) = JSONObject(files.getOrPut(name) { JSONObject(context.assets.open("$name.json").bufferedReader().readText()) }.toString())
     private fun ok(vararg f: Pair<String, Any?>) = json("success" to true, *f)
@@ -122,7 +128,9 @@ class FakeTransport(private val context: Context) : Transport, Wire {
             path == "chat/messages" -> json("success" to true, "online_count" to 3, "messages" to JSONArray(chat.map { JSONObject(it.toString()) }))
             path == "leaderboard" -> ok("data" to JSONArray().apply { people.forEachIndexed { i, n -> put(json("rank" to i + 1, "user_id" to i + 1, "username" to n, "level" to 31 - i * 4, "score_label" to if ("donor" in route) "${9 - i}x Plus" else "Level ${31 - i * 4}")) } })
             path == "watch-parties" && body == null -> ok("data" to list(json("party_code" to "KP-7XK2QD", "host_name" to "Dimas", "anime_id" to 824, "anime_title" to "One Piece", "poster_url" to "https://api-anime.zax.biz.id/keiplay/v1/storage/posters/one-piece-OreGjicNb0Fh.webp", "episode_id" to 8_240_005, "episode_number" to 5)))
-            path == "watch-parties" -> ok("party_code" to "KP-AB34CD")
+            path == "watch-parties" -> { steer(body!!); ok("party_code" to "KP-AB34CD") }
+            path == "watch-parties/KP-AB34CD/sync" -> { steer(body!!); ok() }
+            path == "watch-parties/KP-AB34CD" && own != null -> ok("party" to ownRoom())
             path.startsWith("watch-parties/") && (body == null || path.endsWith("/join")) -> ok("party" to party())
             path == "guest/keys" -> ok("data" to json("remaining_keys" to keys, "cooldown_seconds" to if (keys == 0) 5400 else 0, "unlocked_episodes" to JSONArray(opened.toList())))
             path == "auth/me" -> ok("data" to json("id" to 5, "name" to "Raka", "username" to "raka", "email" to "raka@example.com", "level" to 14, "exp" to 2760, "total_anime_watched" to 37, "total_minutes_watched" to 12840, "birthday" to "2001-05-17", "is_premium" to true, "comment_bg" to MOVING, "role" to role))

@@ -56,6 +56,7 @@ fun DetailScreen(id: Int, hero: String) {
             ?: d.episodes.indexOfLast { it.id in watched }.takeIf { it in 0 until d.episodes.lastIndex }?.let { d.watch(d.episodes[it + 1]) }
             ?: d.episodes.firstOrNull()?.let { d.watch(it) }
     }
+    LaunchedEffect(target?.episode) { delay(500); target?.let(core::prepare) }
     var newestFirst by rememberSaveable { mutableStateOf(false) }
     var chosen by rememberSaveable { mutableIntStateOf(-1) }
     var flash by remember { mutableIntStateOf(0) }

@@ -58,6 +58,10 @@ class LogicTest {
         assertNull(offer("https://example.com/Manify-Anime-0.7.0.apk")); assertNull(offer(BASE + "storage/posters/x.apk")); assertNull(offer("http" + BASE.drop(5) + "storage/manify/a.apk")); assertNull(offer(BASE + "storage/manify/a.apk", 0))
         assertNull(Release.of(JSONObject("""{"success":true,"data":null}""")))
     }
+    @Test fun aHostThatIsGoneIsNotAskedAgain() {
+        listOf(502, 504, 520, 523, 530).forEach { assertTrue("$it", com.zax.manifyanime.play.gone(it)) }
+        listOf(200, 206, 403, 404, 429, 500, 503).forEach { assertFalse("$it", com.zax.manifyanime.play.gone(it)) }
+    }
     @Test fun namesInALine() {
         assertEquals(listOf("sekar", "nara_9"), calls("Hai @sekar, sudah lihat punya @nara_9? a@b.com @ab").map { it.second })
         val line = "Setuju @raka."; val (at, name) = calls(line).single(); assertEquals("raka", name); assertEquals("@raka", line.substring(at))

@@ -73,11 +73,13 @@ fun mimeOf(url: String, format: String): String? {
 @OptIn(UnstableApi::class)
 private fun refusal(error: Throwable?): Int? = (error as? HttpDataSource.InvalidResponseCodeException)?.responseCode?.takeIf { it in 400..499 && it != 408 && it != 429 }
 
-/** A host that refuses will refuse again, so the next address gets its turn at once instead of after three more tries. */
+private fun gone(error: Throwable?) = (error as? HttpDataSource.InvalidResponseCodeException)?.let { gone(it.responseCode) } == true
+
+/** A host that refuses will refuse again, and one that is gone stays gone, so the next address gets its turn at once instead of after three more tries. */
 @OptIn(UnstableApi::class)
 private object Brisk : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
-        if (refusal(info.exception) != null) C.TIME_UNSET else super.getRetryDelayMsFor(info)
+        if (refusal(info.exception) != null || gone(info.exception)) C.TIME_UNSET else super.getRetryDelayMsFor(info)
 }
 
 /** One picture on screen and how much of it shows. */
@@ -128,6 +130,9 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
     val kept get() = streams.getOrNull(active)?.url?.startsWith("content:") == true
 
     private var job: Job? = null
+    private var scouts: Job? = null
+    /** Hosts that have answered since this episode was opened. */
+    private val proven = mutableSetOf<String>()
     private var wants by mutableStateOf(first.playing)
     /** Somebody is watching: it plays, or would if enough of it had arrived. Leaving at such a moment still takes the window along. */
     val running get() = playing || waiting && wants && phase == Phase.Ready
@@ -148,10 +153,14 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
     var lost = false; private set
     /** A guest who paused for a moment. The host's clock runs on, and is caught up with on return. */
     private var stepped = false
+    /** A host who was away for a moment. The room went on meanwhile, so they catch up with it instead of pulling it back. */
+    private var returning = false
 
     val inParty get() = item.party.isNotEmpty()
     /** A guest in someone else's room: the host drives. */
     val following get() = inParty && !item.host
+    /** Whoever may change the episode: anyone alone, and in a room its host. */
+    val steers get() = !following
 
     init {
         player.addListener(this)
@@ -163,22 +172,46 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
     /** A saved copy on the phone plays first, which costs no data and works without a connection. [online] passes it over. */
     fun open(next: Watch, online: Boolean = false) {
         save(true)
-        job?.cancel(); change?.cancel()
+        job?.cancel(); change?.cancel(); scouts?.cancel(); proven.clear()
         player.stop(); player.clearMediaItems()
-        item = next; streams = emptyList(); active = 0; dead.clear(); started = false; waiting = true; stepped = false; lost = false; fault = 0
+        val moved = next.episode != item.episode
+        // A room moves on together with its host, and everyone begins the new episode at its start
+        item = if (inParty && item.host && next.party.isEmpty() && next.anime == item.anime) next.copy(party = item.party, host = true, seconds = if (moved) 0 else next.seconds) else next
+        streams = emptyList(); active = 0; dead.clear(); started = false; waiting = true; stepped = false; lost = false; fault = 0
         savedAt = -1; sentAt = -1; buffered = 0
-        position = next.seconds * 1000L; duration = next.length * 1000L
+        position = item.seconds * 1000L; duration = item.length * 1000L
         phase = Phase.Loading
+        if (moved) tell("pause") // the others open it too, and wait until the host's picture is there
         job = scope.launch {
             val kept = if (online) null else core.shelf.file(next.episode)
             if (kept != null) { streams = listOf(kept); aim = kept.lines; load(0, position); return@launch }
-            val result = runCatching { core.net.streams(next.anime, next.episode) }
+            val result = runCatching { core.sources(next) }
             (result.exceptionOrNull() as? CancellationException)?.let { throw it }
             result.onSuccess { found ->
                 streams = found
                 if (found.isEmpty()) phase = Phase.Failed("Video episode ini belum tersedia.")
-                else { aim = wish(found); load(best(), position) }
+                else { aim = wish(found); load(best(), position); scout(found) }
             }.onFailure { lost = it !is Told; phase = Phase.Failed(it.told()) }
+        }
+    }
+
+    /** While the first address loads, the other hosts are asked at the same time, so a dead one costs a moment instead of a row of waits. */
+    private fun scout(found: List<Stream>) {
+        val some = found.distinctBy { it.host }.take(8)
+        if (some.size < 2) return
+        scouts = scope.launch {
+            some.forEach { s ->
+                launch {
+                    when (answers(s)) {
+                        true -> { proven += s.host; trouble.remove(s.host) }
+                        false -> {
+                            trouble[s.host] = SystemClock.elapsedRealtime()
+                            if (phase == Phase.Loading && streams.getOrNull(active)?.host == s.host && found === streams) failed()
+                        }
+                        null -> {}
+                    }
+                }
+            }
         }
     }
 
@@ -195,7 +228,7 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
         player.prepare()
     }
     private fun source(s: Stream, hls: Boolean, pose: Boolean): MediaSource {
-        val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(12_000).setReadTimeoutMs(20_000)
+        val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(8_000).setReadTimeoutMs(20_000)
         if (pose) http.setUserAgent(s.agent)
         http.setDefaultRequestProperties(s.manners)
         val media = MediaItem.Builder().setUri(Uri.parse(s.url)).setMimeType(if (hls) MimeTypes.APPLICATION_M3U8 else mimeOf(s.url, s.format))
@@ -221,7 +254,7 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
         else { player.stop(); phase = Phase.Failed(if (lost) "Koneksi terputus. Video lanjut sendiri begitu tersambung lagi." else "Video tidak bisa dimuat. Coba lagi, atau pilih kualitas lain." + if (fault != 0) " (kode $fault)" else "") }
     }
     /** Addresses expire, so trying again asks the server for fresh ones. */
-    fun retry() = open(now())
+    fun retry() { core.stale(item.episode); open(now()) }
     private fun now() = item.copy(seconds = (position / 1000).toInt(), length = (duration / 1000).toInt())
     fun choose(quality: String) {
         val lines = streams.firstOrNull { it.quality == quality }?.lines ?: return
@@ -344,11 +377,13 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
         if (playbackState == Player.STATE_READY) {
             val fresh = phase == Phase.Loading
             phase = Phase.Ready; started = true
+            position = player.currentPosition; if (player.duration != C.TIME_UNSET) duration = player.duration
             streams.getOrNull(active)?.let { trouble.remove(it.host) }
             if (fresh && item.host) tell(if (wants) "play" else "pause")
         } else if (playbackState == Player.STATE_ENDED && started) {
             position = duration; save(true)
-            if (following) scope.launch { follow() } else phase = Phase.Ended
+            // The room waits at the end, or the server would send the others on without their host
+            if (following) scope.launch { follow() } else { phase = Phase.Ended; tell("pause") }
         }
     }
     override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -373,7 +408,11 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
             if (player.duration != C.TIME_UNSET) duration = player.duration
             buffered = player.bufferedPosition
             if (playing && now - lastSave > 10_000) { lastSave = now; val send = now - lastSend > 45_000; if (send) lastSend = now; save(send) }
-        } else if (phase == Phase.Loading && streams.isNotEmpty() && now - since > 25_000 && !asleep) { fault = 0; failed() }
+        } else if (phase == Phase.Loading && streams.isNotEmpty() && !asleep) {
+            // Silence is borne for long, unless another host of the same quality has answered meanwhile and this one has not
+            val s = streams[active]; val better = s.host !in proven && streams.withIndex().any { (i, o) -> i !in dead && o.host in proven && o.lines == s.lines }
+            if (now - since > if (better) 3_500 else 25_000) { fault = 0; failed() }
+        }
     }
 
     private fun save(send: Boolean) {
@@ -390,7 +429,7 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
     fun sleep() { change?.cancel(); asleep = true; resumeLater = player.playWhenReady; player.pause(); save(true) }
     fun wake() {
         if (!asleep) return
-        asleep = false
+        asleep = false; returning = item.host
         if (resumeLater && wants) player.play()
         if (inParty) scope.launch { follow() }
     }
@@ -405,7 +444,7 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
     }
     private fun tell(action: String) {
         if (!inParty || !item.host || released) return
-        val body = json("action" to action, "position_ms" to position, "duration_ms" to duration); val code = item.party
+        val body = json("action" to action, "position_ms" to position, "duration_ms" to duration, "episode_id" to item.episode, "episode_number" to item.number); val code = item.party
         core.scope.launch { runCatching { core.net.call("watch-parties/$code/sync", body) } }
     }
     private suspend fun follow() {
@@ -417,7 +456,7 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
         val p = reply.optJSONObject("party") ?: return
         if (code != item.party) return
         if (p.str("playback_state") == "ended") { over = "Ruang sudah ditutup."; return }
-        if (item.host) return // the host is the clock
+        if (item.host) { keepUp(p); return }
         wants = p.str("playback_state") == "playing"
         val moved = p.optInt("episode_id")
         if (moved > 0 && moved != item.episode) {
@@ -429,6 +468,22 @@ class Playback(private val context: Context, private val core: Core, parent: Cor
             val target = p.optLong("position_ms")
             if (abs(player.currentPosition - target) > 2400) player.seekTo(target)
             if (player.playWhenReady != wants) player.playWhenReady = wants
+        }
+    }
+
+    /** The host is the clock. Where the room has drifted from it, by a stall for example, it is set right. */
+    private fun keepUp(p: JSONObject) {
+        val there = p.optInt("episode_id"); val at = p.optLong("position_ms"); val runs = p.str("playback_state") == "playing"
+        if (returning) {
+            returning = false
+            if (there > 0 && there != item.episode) open(item.copy(episode = there, number = p.optInt("episode_number"), seconds = (at / 1000).toInt(), length = 0))
+            else if (phase == Phase.Ready && abs(player.currentPosition - at) > 2400) player.seekTo(at)
+            return
+        }
+        when (phase) {
+            Phase.Ready -> if (there != item.episode || runs != wants || abs(player.currentPosition - at) > 2400) { position = player.currentPosition; tell(if (wants) "play" else "pause") }
+            Phase.Ended -> if (there != item.episode || runs) tell("pause")
+            else -> {}
         }
     }
 

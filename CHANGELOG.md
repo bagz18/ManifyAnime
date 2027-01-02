@@ -8,6 +8,11 @@
 
 **Menonton**
 - Anime yang mirip tampil di halaman nonton, di antara daftar episode dan komentar.
+- Video lebih cepat mulai. Alamatnya disiapkan sebelum tombol putar ditekan, dan sumber yang mati langsung dilewati.
+
+**Nonton bareng**
+- Host memilih episode, dan semua orang di ruang ikut pindah. Saat satu episode habis, ruang lanjut bersama ke episode berikutnya.
+- Saat membuat ruang, kamu memilih mulai dari episode awal atau dari episode yang sedang ditonton.
 
 **Obrolan dan pesan**
 - Stiker: buat dari foto atau GIF, simpan dari obrolan, lalu kirim lagi kapan saja.

@@ -9,8 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +23,9 @@ import org.json.JSONObject
 import java.io.IOException
 
 data class Load(val body: JSONObject? = null, val at: Long = 0, val busy: Boolean = false, val error: String? = null)
+
+/** Addresses of videos run out after a while, so prepared ones are only good for some minutes. */
+private const val FRESH = 8 * 60_000L
 
 /** Everything that outlives a screen. All state is touched on the main thread; blocking work is inside the transport. */
 class Core(app: Context, transport: Transport? = null) {
@@ -62,7 +67,7 @@ class Core(app: Context, transport: Transport? = null) {
                 if (!now && !leaving) say("Sesi berakhir. Masuk lagi untuk melanjutkan.")
                 was = now; leaving = false; generation++; me.value = null
                 pages.values.forEach { it.value = Load() }
-                blocked = emptySet(); blocksAt = 0
+                blocked = emptySet(); blocksAt = 0; ready.clear()
                 store.open(session.account)
                 syncHistory(); syncBlocks()
             }
@@ -177,6 +182,19 @@ class Core(app: Context, transport: Transport? = null) {
             if (account == session.account) store.keep(merge(store.history.value, reply.rows().map { Watch.of(it) }))
         }
     }
+
+    private class Ready(val at: Long, val work: Deferred<List<Stream>?>)
+    private val ready = LinkedHashMap<Int, Ready>()
+    /** Asks for the addresses of an episode that is likely to be played next, so that they are there when it is. Never for guests, whom it would cost a key. */
+    fun prepare(w: Watch) {
+        if (!session.signed.value || shelf.has(w.episode) || ready[w.episode]?.let { System.currentTimeMillis() - it.at < FRESH } == true) return
+        if (ready.size > 5) ready.remove(ready.keys.first())
+        ready[w.episode] = Ready(System.currentTimeMillis(), scope.async { try { net.streams(w.anime, w.episode) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } })
+    }
+    fun stale(episode: Int) { ready.remove(episode) }
+    /** The prepared addresses if they are fresh, each used once, or else new ones. */
+    suspend fun sources(w: Watch): List<Stream> =
+        ready.remove(w.episode)?.takeIf { System.currentTimeMillis() - it.at < FRESH }?.work?.await()?.takeIf { it.isNotEmpty() } ?: net.streams(w.anime, w.episode)
 
     /** Picks up where the person stopped, unless the episode was already finished. */
     fun resume(item: Watch): Watch {

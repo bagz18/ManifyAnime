@@ -93,8 +93,11 @@ fun PlayerScreen(arg: String, activity: MainActivity) {
     val page = load("anime/${p.item.anime}", 300_000, true)
     val detail = page.read { Detail.of(it) }
     LaunchedEffect(detail) { p.detail = detail }
-    val next = detail?.beside(p.item.episode, 1)?.takeIf { !p.inParty }
-    val previous = detail?.beside(p.item.episode, -1)?.takeIf { !p.inParty }
+    val next = detail?.beside(p.item.episode, 1)?.takeIf { p.steers }
+    val previous = detail?.beside(p.item.episode, -1)?.takeIf { p.steers }
+    // The next episode is got ready during the last part of this one
+    val late by remember(p) { derivedStateOf { p.duration > 0 && p.position > p.duration * 7 / 10 } }
+    LaunchedEffect(next?.episode, late) { if (late) next?.let(Manify.core::prepare) }
     val go: (Watch) -> Unit = { w -> gate.ask(w) { p.open(it) } }
 
     // Full screen follows the button, or the phone being turned.
@@ -373,7 +376,7 @@ private fun Ending(p: Playback, next: Watch?, go: (Watch) -> Unit) {
     val left = remember(p.item.episode) { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(counting) { if (counting) { left.animateTo(0f, tween(6000, easing = androidx.compose.animation.core.LinearEasing)); next?.let(go) } else left.snapTo(1f) }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-        Text(if (next != null || p.inParty) "Episode ${number(p.item.number)} selesai" else "Kamu sudah sampai episode terakhir", style = Type.item)
+        Text(if (next != null || p.following) "Episode ${number(p.item.number)} selesai" else "Kamu sudah sampai episode terakhir", style = Type.item)
         Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             if (next != null) Box(Modifier.press { go(next) }.background(Color.White)) {
                 if (counting) Box(Modifier.matchParentSize()) { Box(Modifier.fillMaxHeight().fillMaxWidth(1f - left.value).background(c.sky)) }
@@ -434,6 +437,13 @@ private fun Below(p: Playback, detail: Detail?, next: Watch?, go: (Watch) -> Uni
     val saved by core.store.saved.collectAsState(); val watched by core.store.watched.collectAsState()
     val item = p.item; val kept = saved.any { it.id == item.anime }
     val talk = rememberTalk("anime/${item.anime}/comments", item.number)
+    /** The moment at which the host-to-be asked. */
+    var inviting by remember { mutableStateOf<Watch?>(null) }
+    inviting?.let { at -> RoomAsk(at, "Dari sini, episode ${number(at.number)}", { inviting = null }) { w ->
+        inviting = null
+        val here = w === at
+        openRoom(if (here) w.copy(seconds = (p.position / 1000).toInt(), length = (p.duration / 1000).toInt()) else w, {}) { code -> if (here) p.host(code) else p.open(w.copy(party = code, host = true)) }
+    } }
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
         item("title") {
             val hue = hue(item.poster, item.title)
@@ -470,10 +480,7 @@ private fun Below(p: Playback, detail: Detail?, next: Watch?, go: (Watch) -> Uni
                     when {
                         p.inParty -> share(context, "Nonton ${item.title} episode ${item.number} bareng di Manify. Kode ruang: ${item.party}")
                         !signed -> { core.say("Masuk dulu untuk nonton bareng."); core.session.login(context) }
-                        else -> core.act("watch-parties", item.toJson().put("position_ms", p.position).put("duration_ms", p.duration)) { r ->
-                            val code = r.str("party_code").ifEmpty { r.optJSONObject("party")?.str("party_code").orEmpty() }
-                            if (code.isNotEmpty()) p.host(code)
-                        }
+                        else -> inviting = item.copy(seconds = (p.position / 1000).toInt().coerceAtLeast(1))
                     }
                 }) { Corner(if (p.inParty) Icons.Share else Icons.People, if (p.inParty) "Bagikan ${item.party}" else "Ajak nonton bareng") }
                 KeepTile(item, p.streams)
@@ -484,7 +491,7 @@ private fun Below(p: Playback, detail: Detail?, next: Watch?, go: (Watch) -> Uni
             Quiet(if (item.host) "Tutup ruang" else "Tinggalkan ruang", Modifier.fillMaxWidth().padding(top = Gap), Icons.Exit) { val host = item.host; p.part(); if (!host) { nav.back(); theater.close() } }
         }
         val list = detail?.episodes.orEmpty()
-        if (list.size > 1 && !p.inParty) item("strip") {
+        if (list.size > 1 && p.steers) item("strip") {
             val at = list.indexOfFirst { it.id == item.episode }; val row = rememberLazyListState((at - 2).coerceAtLeast(0))
             LaunchedEffect(at) { if (at >= 0) row.animateScrollToItem((at - 2).coerceAtLeast(0)) }
             LazyRow(Modifier.padding(top = Gap).bleed(), row, PaddingValues(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(Gap)) {

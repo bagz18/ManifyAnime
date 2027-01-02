@@ -330,6 +330,7 @@ class JourneyTest {
         turn("Jeda", "Putar"); repeat(3) { pause(3000); controls(); if (!phone.hasObject(By.desc("Putar"))) lost("a guest's own pause did not hold") }
         turn("Putar", "Jeda"); near("after coming back"); shot("81-party-back")
         assertTrue("guests never steer the room", fake.posted.none { it.first.endsWith("/sync") })
+        fake.hostEpisode = 6; fake.host("playing", 2_000); see("Episode 6", 20_000); playing(); near("in the host's next episode")
         fake.host("ended"); see("Ruang sudah ditutup"); see("Ruang aktif")
     }
 
@@ -337,11 +338,15 @@ class JourneyTest {
     @Test fun hosting() {
         assumeTrue(part == "party" || part.isEmpty())
         start(signed = true, theme = "light"); fake.host("playing", 0)
-        tap("Nonton bareng"); see("Buat ruang"); see("Buka ruang, episode"); shot("84-party-open", 1500)
-        touch { see("Buka ruang, episode") }; playing(); see("Kamu host"); shot("85-party-host", 900)
-        val asked = fake.posted.last { it.first == "watch-parties" }.second; assertTrue("$asked", asked.optInt("anime_id") > 0 && asked.optInt("episode_id") > 0)
-        fun told() = fake.posted.any { it.first == "watch-parties/KP-AB34CD/sync" && it.second.optString("action") == "play" }
-        val end = SystemClock.uptimeMillis() + 10_000; while (!told() && SystemClock.uptimeMillis() < end) pause(300); assertTrue("the room hears that it plays", told())
+        tap("Nonton bareng"); see("Buat ruang"); see("Buka ruang"); shot("84-party-open", 1500)
+        touch { phone.findObjects(By.text("Buka ruang")).minBy { it.visibleBounds.centerY() } }; see("Mulai dari mana"); see("Episode 12"); shot("84b-party-where", 700); tap("Dari awal, episode 1"); playing(); see("Tutup ruang"); shot("85-party-host", 900)
+        val asked = sent("watch-parties"); assertEquals("a room begins at the beginning", 19_710_001, asked.getInt("episode_id")); assertEquals(0, asked.getInt("position_ms"))
+        fun told(episode: Int, action: String) = sent("watch-parties/KP-AB34CD/sync") { it.optString("action") == action && it.optInt("episode_id") == episode }
+        told(19_710_001, "play")
+        // The host goes on to another episode by hand, and the room opens it with them
+        swipe(.25); press("Episode 2"); told(19_710_002, "pause"); playing(); told(19_710_002, "play"); swipe(-.25); see("Berikutnya"); shot("86-party-next", 900)
+        // At the end it goes on by itself, and nobody is sent ahead meanwhile
+        finish("Episode 2 selesai"); told(19_710_002, "pause"); see("Episode 3", 25_000); told(19_710_003, "play"); see("Tutup ruang")
         tap("Tutup ruang"); see("Ajak nonton bareng")
     }
 

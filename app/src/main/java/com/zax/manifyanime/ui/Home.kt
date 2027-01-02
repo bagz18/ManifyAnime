@@ -51,6 +51,7 @@ fun HomeScreen() {
     val history by core.store.history.collectAsState()
     val upnext by core.store.next.collectAsState()
     val going = remember(history, upnext) { continuing(history, upnext) }
+    LaunchedEffect(going.firstOrNull()?.episode) { kotlinx.coroutines.delay(900); going.firstOrNull()?.let(core::prepare) }
     val across = traysAcross
 
     Refreshable(page.busy && home != null, { core.refresh("home", 0, true); core.refresh(CHAT, 0); core.refresh("schedule", 0, true) }) {

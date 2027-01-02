@@ -58,7 +58,8 @@ class Theater(private val app: Context, private val core: Core, private val scop
     fun show(w: Watch): Playback {
         val p = now
         if (p != null && p.item.episode == w.episode && p.item.party == w.party) return p
-        if (p != null && !p.inParty && w.party.isEmpty()) { p.open(w); return p }
+        // The host of a room takes it along to another episode of the same anime
+        if (p != null && w.party.isEmpty() && (!p.inParty || p.item.host && p.item.anime == w.anime)) { p.open(w); return p }
         close()
         return Playback(app, core, scope, w).also { now = it }
     }
@@ -90,7 +91,7 @@ private fun BoxScope.Window(p: Playback, theater: Theater, activity: MainActivit
     val core = Manify.core; val nav = LocalNav.current; val scope = rememberCoroutineScope()
     val floating by activity.floating
     val auto by core.store.autoplay.collectAsState(); val signed by core.session.signed.collectAsState()
-    val next = p.detail?.beside(p.item.episode, 1)?.takeIf { !p.inParty }
+    val next = p.detail?.beside(p.item.episode, 1)?.takeIf { p.steers }
     // Someone who leaves a video that is over or broken is done with it.
     LaunchedEffect(Unit) { if (p.phase == Phase.Ended || p.phase is Phase.Failed && !p.lost) theater.close() }
     LaunchedEffect(p.phase, p.item.episode) { if (p.phase == Phase.Ended && auto && signed && next != null) { delay(4000); p.open(next) } }

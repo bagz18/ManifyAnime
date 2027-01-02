@@ -48,6 +48,32 @@ fun rememberJoin(): (String) -> Unit {
     }
 }
 
+/** Opens a room around an episode and passes on its code. */
+fun openRoom(w: Watch, failed: () -> Unit, done: (String) -> Unit) =
+    Manify.core.act("watch-parties", w.toJson().put("position_ms", w.seconds * 1000L).put("duration_ms", w.length * 1000L), failed = failed) { r ->
+        val id = r.str("party_code").ifEmpty { r.optJSONObject("party")?.str("party_code").orEmpty() }
+        if (id.isNotEmpty()) done(id) else failed()
+    }
+
+/**
+ * Where a room begins. People who watch together usually begin at the beginning, so that comes first; [other] names the way to go on from [at].
+ * With only one episode, or at the very start already, there is nothing to ask.
+ */
+@Composable
+fun RoomAsk(at: Watch, other: String, close: () -> Unit, go: (Watch) -> Unit) {
+    val core = Manify.core; val route = "anime/${at.anime}"; val page = load(route, 300_000, true)
+    val detail = page.read { Detail.of(it) }; val first = remember(detail) { detail?.let { d -> d.episodes.firstOrNull()?.let { d.watch(it) } } }
+    val plain = detail != null && (first == null || detail.episodes.size == 1)
+    LaunchedEffect(plain) { if (plain) go(first ?: at.copy(seconds = 0)) }
+    if (plain) return
+    Ask("Mulai dari mana?", at.title, close) {
+        if (first != null) Action("Dari awal, episode ${number(first.number)}", Modifier.fillMaxWidth(), Icons.Play) { go(first) }
+        else if (page.error != null) Trouble(page.error) { core.refresh(route, 0, true) } else Waiting(Trays.links)
+        if (first?.episode != at.episode || at.seconds > 0) Quiet(other, Modifier.fillMaxWidth(), Icons.Next, inset) { go(at) }
+        Text("Batal", Modifier.fillMaxWidth().press(action = close).padding(14.dp), style = Type.strong, color = c.mute, textAlign = TextAlign.Center)
+    }
+}
+
 @Composable
 fun PartyScreen() {
     val core = Manify.core; val gate = LocalGate.current; val nav = LocalNav.current; val context = LocalContext.current
@@ -57,16 +83,14 @@ fun PartyScreen() {
     val page = load("watch-parties", 10_000); val rooms = page.body?.rows().orEmpty().distinctBy { it.str("party_code") }
     var code by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }; val join = rememberJoin()
+    var chosen by remember { mutableStateOf<Watch?>(null) }
     /** Opens a room around an episode and starts it as the host. */
     fun open(w: Watch) {
         if (busy) return
-        busy = true; val item = core.resume(w)
-        core.act("watch-parties", item.toJson().put("position_ms", item.seconds * 1000L).put("duration_ms", item.length * 1000L), failed = { busy = false }) { r ->
-            busy = false
-            val id = r.str("party_code").ifEmpty { r.optJSONObject("party")?.str("party_code").orEmpty() }
-            if (id.isNotEmpty()) gate.start(item.copy(party = id, host = true))
-        }
+        busy = true
+        openRoom(w, { busy = false }) { id -> busy = false; gate.start(w.copy(party = id, host = true)) }
     }
+    chosen?.let { w -> RoomAsk(w, "Episode ${number(w.number)}", { chosen = null }) { chosen = null; open(it) } }
     Refreshable(page.busy && page.body != null, { core.refresh("watch-parties", 0) }) {
         LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(start = Edge, end = Edge, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
             item("top") { Top("Nonton bareng") }
@@ -84,10 +108,10 @@ fun PartyScreen() {
             item("open") { Section("Buat ruang") }
             if (me.mayHost) {
                 items(own, { "own${it.episode}" }) { w ->
-                    StripTile(w.title, w.poster, Modifier.fillMaxWidth().height(100.dp), unit = "Buka ruang, episode ${number(w.number)}", progress = w.fraction) { open(w) }
+                    StripTile(w.title, w.poster, Modifier.fillMaxWidth().height(100.dp), unit = "Buka ruang") { chosen = w.copy(seconds = 0) }
                 }
                 item("other") { Quiet(if (own.isEmpty()) "Pilih anime" else "Pilih anime lain", Modifier.fillMaxWidth(), Icons.Search) { nav.tab("search") } }
-                item("how") { Note("Di halaman nonton, ketuk Ajak nonton bareng untuk membuka ruang dari episode mana pun.", Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
+                item("how") { Note("Di halaman nonton, ketuk Ajak nonton bareng untuk membuka ruang dari sana. Sebagai host, kamu yang memilih episodenya dan semua orang ikut pindah.", Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) }
             } else if (!signed) item("login") { Quiet("Masuk untuk membuat ruang", Modifier.fillMaxWidth(), Icons.Person) { if (!core.session.login(context)) core.say("Tidak ada browser untuk membuka halaman masuk.") } }
             else if (me.signed) item("plus") {
                 Tile(Modifier.fillMaxWidth()) {
