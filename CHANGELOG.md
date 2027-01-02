@@ -14,6 +14,9 @@
 - Host memilih episode, dan semua orang di ruang ikut pindah. Saat satu episode habis, ruang lanjut bersama ke episode berikutnya.
 - Saat membuat ruang, kamu memilih mulai dari episode awal atau dari episode yang sedang ditonton.
 
+**Jadwal**
+- Jadwal lengkap seminggu. Anime musim baru yang belum ada di katalog ikut tampil dengan tanda Segera.
+
 **Obrolan dan pesan**
 - Stiker: buat dari foto atau GIF, simpan dari obrolan, lalu kirim lagi kapan saja.
 - Ketik @ untuk menyebut seseorang. Namanya ditandai, dan orangnya diberi tahu.

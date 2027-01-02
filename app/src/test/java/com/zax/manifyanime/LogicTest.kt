@@ -62,6 +62,11 @@ class LogicTest {
         listOf(502, 504, 520, 523, 530).forEach { assertTrue("$it", com.zax.manifyanime.play.gone(it)) }
         listOf(200, 206, 403, 404, 429, 500, 503).forEach { assertFalse("$it", com.zax.manifyanime.play.gone(it)) }
     }
+    @Test fun whatIsOnlyAnnouncedHasNoPage() {
+        val root = JSONObject("""{"data":{},"upcoming":{"Senin":[{"anilist_id":7,"title":"Xian Ni","poster_url":"https://s4.anilist.co/a.jpg","next_episode":1,"release_time":"20:30"},{"title":"Tanpa nomor"}]}}""")
+        val a = announced(root, "Senin").single(); assertEquals(listOf(-7, "Xian Ni", 1, "20:30"), listOf(a.id, a.title, a.nextEpisode, a.releaseTime))
+        assertEquals(0, announced(root, "Selasa").size); assertEquals("an older server says nothing of it", 0, announced(JSONObject("{}"), "Senin").size)
+    }
     @Test fun namesInALine() {
         assertEquals(listOf("sekar", "nara_9"), calls("Hai @sekar, sudah lihat punya @nara_9? a@b.com @ab").map { it.second })
         val line = "Setuju @raka."; val (at, name) = calls(line).single(); assertEquals("raka", name); assertEquals("@raka", line.substring(at))

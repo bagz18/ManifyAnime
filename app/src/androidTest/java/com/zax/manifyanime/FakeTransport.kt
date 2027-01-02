@@ -96,7 +96,8 @@ class FakeTransport(private val context: Context) : Transport, Wire {
         return when {
             path.endsWith("/react") && body != null -> body.getString("emoji").let { e -> ok("reactions" to json(e to 1, "🔥" to 2), "my_reactions" to JSONArray(listOf(e))) }
             path.endsWith("/comments") && body != null -> comment(90 + posted.size, 5, body.getString("content"), "2027-01-01 08:00:00", body.optInt("parent_id")).also { comments.add(0, it) }.let { ok("data" to it) }
-            path == "home" || path == "schedule" || path == "genres" -> asset(path)
+            path == "schedule" -> asset(path).put("upcoming", JSONObject().apply { listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu").forEach { put(it, list(json("anilist_id" to 77, "title" to "Musim baru contoh", "poster_url" to "", "next_episode" to 1, "release_time" to "00:05"))) } })
+            path == "home" || path == "genres" -> asset(path)
             path == "auth/ws-ticket" -> ok("ticket" to "test")
             path == "manify/version" -> ok("data" to (release ?: JSONObject.NULL))
             path == "manify/news" -> ok("data" to JSONArray(route.substringAfter("ids=").split(',').map { it.toInt() }.map { id -> json("asked" to id, "anime_id" to id, "anime_title" to if (id == 1971) "Sousou no Frieren" else "Anime $id", "poster_url" to "", "episode_id" to id * 10_000 + (newest[id] ?: 1), "episode_number" to (newest[id] ?: 1)) }))

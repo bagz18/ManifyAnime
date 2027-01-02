@@ -138,7 +138,7 @@ fun ScheduleScreen() {
     var chosen by rememberSaveable { mutableIntStateOf(0) }
     val start = today()
     val week = remember(data, start) {
-        (0L..6L).map { n -> start.plusDays(n).let { d -> d to data?.rows(d.format(dayName))?.map { Anime.of(it) }.orEmpty().distinctBy { it.id }.sortedBy { it.releaseTime.ifEmpty { "99" } } } }
+        (0L..6L).map { n -> start.plusDays(n).let { d -> d to (data?.rows(d.format(dayName))?.map { Anime.of(it) }.orEmpty() + announced(page.body, d.format(dayName))).distinctBy { it.id }.sortedBy { it.releaseTime.ifEmpty { "99" } } } }
     }
     val most = week.maxOf { it.second.size }.coerceAtLeast(1)
     Refreshable(page.busy && data != null, { core.refresh("schedule", 0, true) }) {
@@ -186,15 +186,16 @@ fun ScheduleScreen() {
 /** Hour on the left, title on the right, both as tall as the longer of the two. */
 @Composable
 private fun Airing(a: Anime, today: Boolean) {
-    val open = rememberOpen("air"); val hue = hue(a.poster, a.title)
+    val open = rememberOpen("air"); val hue = hue(a.poster, a.title); val soon = a.id < 0
     Box {
-        Tile(Modifier.fillMaxWidth().padding(start = 86.dp), hue.slab, Color.White, "Buka ${a.title}", { open(a) }) {
+        Tile(Modifier.fillMaxWidth().padding(start = 86.dp), hue.slab, Color.White, if (soon) "Kapan tersedia" else "Buka ${a.title}", { if (soon) Manify.core.say("Belum ada di Manify. Muncul di sini begitu episodenya tersedia.") else open(a) }) {
             Column(Modifier.heightIn(min = 112.dp).padding(start = 92.dp, end = 12.dp, top = 13.dp, bottom = 12.dp), Arrangement.spacedBy(9.dp, Alignment.CenterVertically)) {
+                if (soon) Tag("Segera")
                 Text(a.title, style = Type.item, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 val note = listOf(if (a.nextEpisode > 0) "Episode ${number(a.nextEpisode)}" else "", if (today) away(a.airsAt) else "").filter { it.isNotEmpty() }.joinToString(", ")
                 if (note.isNotEmpty()) Text(note, style = Type.small, color = hue.tint)
             }
-            Box(Modifier.matchParentSize()) { Poster(a.poster, a.title, Modifier.width(80.dp).fillMaxHeight().hero("air-${a.id}")) }
+            Box(Modifier.matchParentSize()) { Poster(a.poster, a.title, Modifier.width(80.dp).fillMaxHeight().hero(if (soon) "" else "air-${a.id}")) }
         }
         Box(Modifier.matchParentSize()) {
             Tile(Modifier.width(78.dp).fillMaxHeight()) {

@@ -225,7 +225,7 @@ class JourneyTest {
         start(signed = true, theme = "light")
         shot("01-home", 3500); swipe(.55); shot("02-home-new", 2200); scrollTo("Paling ditonton"); swipe(.4); shot("03-home-popular", 2200)
         scrollTo("Tamat, siap maraton"); swipe(.3); shot("04-home-people", 2200)
-        tab("Jadwal"); see("Hari ini"); shot("05-schedule", 2200)
+        tab("Jadwal"); see("Hari ini"); see("Segera"); shot("05-schedule", 2200); touch { see("Musim baru contoh") }; see("Belum ada di Manify")
         tab("Beranda"); see("Tamat, siap maraton", 3000) // a tab is found where it was left
 
         tab("Jelajah"); see("judul"); shot("06-search", 2200)

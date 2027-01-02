@@ -89,6 +89,10 @@ data class Anime(
     }
 }
 
+/** Announced for this week but not in the catalogue yet. It has no page, so it goes by a number below zero. */
+fun announced(root: JSONObject?, day: String): List<Anime> = root?.optJSONObject("upcoming")?.rows(day).orEmpty()
+    .filter { it.optInt("anilist_id") > 0 }.map { Anime.of(it).copy(id = -it.optInt("anilist_id")) }
+
 data class Episode(val id: Int, val number: Int, val date: String = "")
 
 data class Detail(
